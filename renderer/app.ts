@@ -1,3 +1,5 @@
+import { mountSynCode, isMounted } from './syn-code-entry'
+
 // Global error handlers to capture crashes
 window.onerror = (msg, url, line, col, error) => {
   console.error('UNCAUGHT ERROR:', msg, 'at', url, ':', line, ':', col, error)
@@ -8,7 +10,7 @@ window.onunhandledrejection = (event) => {
   console.error('UNHANDLED REJECTION:', event.reason)
 }
 
-const setup = () => {
+const setup = async () => {
   const synAPI = window.synAPI
 
   // DOM elements
@@ -78,12 +80,23 @@ const setup = () => {
   let brainmaxxingOpen = false
   let currentMode = 'code'
   let batchSize = 10
+  let synCodeApp: { unmount: () => void } | null = null
+  let savedSessionContent: string | null = null
   let harnessSettings: Record<string, unknown> = {}
   let ctxTargetSessionId: string | null = null
   let pendingConfirm: (() => void) | null = null
   const terminalHistory: string[] = []
   let terminalHistoryIndex = -1
   let searchQuery = ''
+
+  // Force-mount Syn Code on startup so the harness UI is visible immediately
+  if (synCodePanel && !synCodeApp) {
+    console.log('[syn-code] Force-mounting Syn Code app on startup')
+    synCodeApp = mountSynCode(synCodePanel)
+    synCodePanel.classList.remove('hidden')
+    if (container) container.classList.add('hidden')
+    console.log('[syn-code] Syn Code app mounted:', !!synCodeApp)
+  }
 
   // Toggle Settings menu (Settings button ONLY opens Settings)
   function toggleMenu (e: MouseEvent | null) {
@@ -168,15 +181,41 @@ const setup = () => {
     if (currentMode === 'brain') {
       if (modeBtnBrain) modeBtnBrain.classList.add('active')
       if (modeBtnCode) modeBtnCode.classList.remove('active')
-      // Show Syn Brain interface (container), hide Syn Code panel
+      // Keep Syn Brain container visible, hide Syn Code panel
       if (container) container.classList.remove('hidden')
       if (synCodePanel) synCodePanel.classList.add('hidden')
+      // Unmount Syn Code app when leaving Code mode
+      if (synCodeApp) {
+        synCodeApp.unmount()
+        synCodeApp = null
+      }
+      // Restore saved session content into sessionContent
+      if (sessionContent && savedSessionContent !== null) {
+        sessionContent.innerHTML = savedSessionContent
+        savedSessionContent = null
+      }
+      if (sessionContent) sessionContent.classList.remove('syn-code-host')
+      // Restore Syn Brain content visibility based on session selection
+      if (selectedSessionId) {
+        if (emptyState) { emptyState.classList.add('hidden'); emptyState.style.display = 'none' }
+        if (sessionView) { sessionView.classList.remove('hidden'); sessionView.style.display = 'flex' }
+      } else {
+        if (emptyState) { emptyState.classList.remove('hidden'); emptyState.style.display = 'flex' }
+        if (sessionView) { sessionView.classList.add('hidden'); sessionView.style.display = 'none' }
+      }
     } else {
       if (modeBtnCode) modeBtnCode.classList.add('active')
       if (modeBtnBrain) modeBtnBrain.classList.remove('active')
-      // Show Syn Code interface, hide Syn Brain container
+      // Syn Code is primary: hide Brain container, show Syn Code panel as full interface
       if (container) container.classList.add('hidden')
       if (synCodePanel) synCodePanel.classList.remove('hidden')
+      // Hide Brain session view / empty state — Syn Code owns the screen in Code mode
+      if (sessionView) { sessionView.classList.add('hidden'); sessionView.style.display = 'none' }
+      if (emptyState) { emptyState.classList.add('hidden'); emptyState.style.display = 'none' }
+      // Mount Syn Code app into synCodePanel when entering Code mode
+      if (synCodePanel && !synCodeApp) {
+        synCodeApp = mountSynCode(synCodePanel)
+      }
     }
   }
 
@@ -203,10 +242,7 @@ const setup = () => {
     })
   }
 
-  // Initialize mode UI
-  updateModeUI()
-
-  // ═══ Database health (Gate G7) ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+  // ═══ Database health (Gate G7) ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
   const DB_HEALTH_COLORS: Record<string, string> = {
     healthy: '#53C68B',
     corrupt: '#ff4444',
@@ -1584,7 +1620,7 @@ const setup = () => {
   }
 
   // Initialize
-  init()
+  await init()
 
   // ═══ Column resizing ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
   const sidebar = document.querySelector('.sidebar') as HTMLElement | null
@@ -1664,6 +1700,11 @@ const setup = () => {
 
   // Check DB health on startup (Gate G7)
   checkDbHealth()
+
+  // Re-apply mode UI after async init() so Syn Code stays mounted
+  // and emptyState doesn't cover it (init() → loadSessions() → renderSessionList()
+  // can re-show emptyState when no session is selected).
+  updateModeUI()
 }
 
 // Helpers
@@ -1675,7 +1716,9 @@ function escapeHtml (text: unknown): string {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', setup)
+  document.addEventListener('DOMContentLoaded', () => { setup() })
 } else {
-  setup()
+  // DOM already ready; run setup on microtask to ensure
+  // all DOM elements are parsed before mounting Syn Code.
+  queueMicrotask(() => setup())
 }

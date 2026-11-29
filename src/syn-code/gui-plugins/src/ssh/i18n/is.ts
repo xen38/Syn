@@ -1,0 +1,41 @@
+﻿export default {
+  label: "SSH",
+  placeholder: "ssh notandi@example.com",
+  add: "BÃ¦ta viÃ° SSH miÃ°lara",
+  "server.menu.label": "SSH Ã¾jÃ³nn",
+  target: "Host eÃ°a SSH skipun",
+  connect: "Tengdu",
+  connectTo: "Tengstu {{host}}",
+  authenticate: "SSH auÃ°kenning",
+  "session.disconnected": "SSH tenging Ã³virk",
+  "session.connecting": "Tengist SSH miÃ°lara",
+  "session.reconnectDescription":
+    "Tengstu aftur til aÃ° skoÃ°a Ã¾essa lotu og halda Ã¡fram aÃ° vinna. Fjarlotan Ã¾Ã­n er varÃ°veitt.",
+  "session.reconnect": "Tengdu aftur",
+  trust: "Treystu og tengdu",
+  continue: "Ãfram",
+  update: "UppfÃ¦rÃ°u og tengdu aftur",
+  project: "OpiÃ° verkefni Ã¡ {{host}}",
+  "stage.incompatible": "ÃžÃ¶rf fyrir uppfÃ¦rslu Ã¡ netÃ¾jÃ³ni",
+  "error.input": "SlÃ¡Ã°u inn hÃ½sil eÃ°a SSH tengingarskipun. Fjarskipanir og Ã³studdir SSH valkostir eru ekki leyfÃ°ar.",
+  "error.connection": "Gat ekki komiÃ° Ã¡ SSH tengingunni. AthugaÃ°u netiÃ° Ã¾itt og SSH stillingar.",
+  "error.platform":
+    "Ãžessi ytri pallur er ekki studdur. SjÃ¡lfvirk uppsetning krefst sem stendur Linux eÃ°a macOS Ã¡ x64 eÃ°a arm64.",
+  "error.version": "FjarÃ¾jÃ³nustan verÃ°ur aÃ° passa viÃ° Ã¾essa skrifborÃ°sÃºtgÃ¡fu Ã¡Ã°ur en hÃºn tengist.",
+  "error.install": "Gat ekki sett upp ytri netÃ¾jÃ³ninn. AthugaÃ°u tengingar, plÃ¡ss og aÃ° tar sÃ© uppsett.",
+  "error.unpublished":
+    "Ãžessi skrifborÃ°sÃºtgÃ¡fa hefur engan birtan fjarÃ¾jÃ³n. Fyrir Ã¾rÃ³unarsmÃ­Ã°ar, settu upp og rÃ¦stu V2 Ã¡ hÃ½silinn, reyndu sÃ­Ã°an aftur.",
+  "error.service": "SSH tengdur, en Syn Code Ã¾jÃ³nninn varÃ° ekki tilbÃºinn.",
+  "error.host-key":
+    "Ekki var hÃ¦gt aÃ° staÃ°festa auÃ°kenni gestgjafans. StaÃ°festu fingrafar Ã¾ess Ã¡Ã°ur en Ã¾Ãº uppfÃ¦rir SSH Ã¾ekkta gestgjafa Ã¾Ã­na.",
+  "error.ssh-missing": "OpenSSH fannst ekki. Settu upp OpenSSH viÃ°skiptavin og tryggÃ°u aÃ° ssh sÃ© tiltÃ¦kt Ã¡ PATH.",
+  "action.authenticate": "StaÃ°festa",
+  "stage.connecting": "Tengist yfir SSHâ€¦",
+  "stage.authentication": "AuÃ°kenning krafist",
+  "form.name": "Nafn netÃ¾jÃ³ns (valfrjÃ¡lst)",
+  "form.namePlaceholder": "Localhost",
+  "form.add": "BÃ¦ta viÃ° netÃ¾jÃ³ni",
+  "menu.delete": "EyÃ°a",
+  "error.unavailable": "SSH er ekki tiltÃ¦kt",
+}
+

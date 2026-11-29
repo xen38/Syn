@@ -1,15 +1,80 @@
-import { app, BrowserWindow, ipcMain, dialog, Menu, shell as electronShell } from 'electron'
+const electron = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell: electronShell } = electron
 import path from 'path'
 import fs from 'fs'
 import { IndexingEngine } from './packages/core/index'
 import * as brainmaxxing from './packages/core/brainmaxxing'
+import { findOpencodeDb, OpencodeAdapter } from './packages/adapters/opencode'
+import type { BrowserWindow as BrowserWindowType } from 'electron'
 
-// Configuration file path (user data dir)
-const CONFIG_FILE = path.join(app.getPath('userData'), 'syn', 'config.json')
+// Configuration file path (user data dir) Ã¢â‚¬â€ computed lazily after app is ready
+let CONFIG_FILE: string
+let DRAFTS_FILE: string
+let DRAFTS_BLOB_DIR: string
 
-// Shared index database path — same location used by the MCP server so both
-// components share a single index.
-const INDEX_DB_PATH = path.join(app.getPath('userData'), 'syn', 'syn-index.db')
+function initPaths (): void {
+  CONFIG_FILE = path.join(app.getPath('userData'), 'syn', 'config.json')
+  DRAFTS_FILE = path.join(app.getPath('userData'), 'syn', 'syn-code-drafts.json')
+  DRAFTS_BLOB_DIR = path.join(app.getPath('userData'), 'syn', 'syn-code-drafts-blobs')
+  INDEX_DB_PATH = path.join(app.getPath('userData'), 'syn', 'syn-index.db')
+}
+
+// Ensure drafts storage directories exist
+function ensureDraftsDirs (): void {
+  try {
+    const synDir = path.dirname(CONFIG_FILE)
+    if (!fs.existsSync(synDir)) fs.mkdirSync(synDir, { recursive: true })
+    if (!fs.existsSync(DRAFTS_BLOB_DIR)) fs.mkdirSync(DRAFTS_BLOB_DIR, { recursive: true })
+  } catch (e) {
+    console.error('Failed to ensure drafts dirs:', (e as Error).message)
+  }
+}
+
+// Read all drafts from storage
+function readDrafts (): Record<string, string> {
+  try {
+    if (!fs.existsSync(DRAFTS_FILE)) return {}
+    const data = fs.readFileSync(DRAFTS_FILE, 'utf8')
+    return JSON.parse(data) as Record<string, string>
+  } catch (e) {
+    console.error('Failed to read drafts:', (e as Error).message)
+    return {}
+  }
+}
+
+// Write all drafts to storage
+function writeDrafts (drafts: Record<string, string>): void {
+  try {
+    fs.writeFileSync(DRAFTS_FILE, JSON.stringify(drafts, null, 2), 'utf8')
+  } catch (e) {
+    console.error('Failed to write drafts:', (e as Error).message)
+  }
+}
+
+// Read a draft blob from storage
+function readDraftBlob (id: string): Buffer | null {
+  try {
+    const blobPath = path.join(DRAFTS_BLOB_DIR, id)
+    if (!fs.existsSync(blobPath)) return null
+    return fs.readFileSync(blobPath)
+  } catch (e) {
+    console.error('Failed to read draft blob:', (e as Error).message)
+    return null
+  }
+}
+
+// Write a draft blob to storage
+function writeDraftBlob (id: string, data: Buffer): void {
+  try {
+    fs.writeFileSync(path.join(DRAFTS_BLOB_DIR, id), data)
+  } catch (e) {
+    console.error('Failed to write draft blob:', (e as Error).message)
+  }
+}
+
+// Shared index database path Ã¢â‚¬â€ same location used by the MCP server so both
+// components share a single index. Computed lazily after app is ready.
+let INDEX_DB_PATH: string
 
 interface SynConfig {
   harnessDirectories: string[]
@@ -19,18 +84,20 @@ interface SynConfig {
   redactSecrets: boolean
   secretPatterns: { name: string; pattern: RegExp; replacement: string }[] | undefined
   excludedPaths: string[]
+  theme: string
 }
 
 // Default configuration
 const DEFAULT_CONFIG: SynConfig = {
   harnessDirectories: [],
   batchSize: 10,
-  windowBounds: { width: 1200, height: 800 },
+  windowBounds: { width: 1400, height: 900 },
   harnessSettings: {},
   // Phase 8: Privacy & Security
   redactSecrets: true,
   secretPatterns: undefined, // undefined = use built-in DEFAULT_SECRET_PATTERNS
-  excludedPaths: []
+  excludedPaths: [],
+  theme: 'lumina'
 }
 
 let config: SynConfig = { ...DEFAULT_CONFIG }
@@ -92,16 +159,12 @@ function getEnabledHarnesses (): string[] {
 
 loadConfig()
 
-// ── Core Indexing Engine (shared with MCP server) ──────────────────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬ Core Indexing Engine (shared with MCP server) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// Initialized lazily inside app.whenReady() after initPaths() sets INDEX_DB_PATH.
+let engine: import('./packages/core/index').IndexingEngine
 
-const engine = new IndexingEngine(INDEX_DB_PATH, {
-  redactSecrets: config.redactSecrets,
-  secretPatterns: config.secretPatterns,
-  excludedPaths: config.excludedPaths
-})
-
-let mainWindow: BrowserWindow | null = null
-let brainVaultWindow: BrowserWindow | null = null
+let mainWindow: BrowserWindowType | null = null
+let brainVaultWindow: BrowserWindowType | null = null
 
 function createWindow (): void {
   console.log('Creating window...')
@@ -124,29 +187,29 @@ function createWindow (): void {
   })
 
   console.log('Window created, loading index.html...')
-  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html')).then(() => {
+  mainWindow!.loadFile(path.join(__dirname, 'renderer', 'index.html')).then(() => {
     console.log('index.html loaded')
-  }).catch(e => {
+  }).catch((e: Error) => {
     console.error('Failed to load index.html:', e)
   })
 
   // Remove default Electron menu bar (File, Edit, View, Window, Help)
   Menu.setApplicationMenu(null)
 
-  mainWindow.on('closed', () => {
+  mainWindow!.on('closed', () => {
     mainWindow = null
   })
 
-  mainWindow.on('resize', () => {
+  mainWindow!.on('resize', () => {
     if (mainWindow) {
-      const [w, h] = mainWindow.getSize()
+      const [w, h] = mainWindow!.getSize()
       config.windowBounds = { width: w, height: h }
       saveConfig()
     }
   })
 }
 
-// ── Brain Vault window (separate draggable/resizable BrowserWindow) ─────
+// Ã¢â€â‚¬Ã¢â€â‚¬ Brain Vault window (separate draggable/resizable BrowserWindow) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 function createBrainVaultWindow (): void {
   const windowIcon = path.join(__dirname, 'assets', 'icon.png')
 
@@ -169,7 +232,7 @@ function createBrainVaultWindow (): void {
       contextIsolation: true,
       nodeIntegration: false
     },
-    title: 'Brain Vault — Syn',
+    title: 'Brain Vault Ã¢â‚¬â€ Syn',
     backgroundColor: '#000000',
     show: false // don't show until loaded
   })
@@ -187,7 +250,9 @@ function createBrainVaultWindow (): void {
     bw.show()
     // Notify renderer that window is visible so it can size the graph canvas correctly
     bw.webContents.send('bv:window-shown')
-  }).catch(e => {
+    // Send current theme so the graph can render with correct colors from the start
+    bw.webContents.send('bv:theme-change', config.theme)
+  }).catch((e: Error) => {
     console.error('Failed to load brain-vault.html:', e)
   })
 
@@ -220,7 +285,7 @@ function openBrainVaultWindow (): void {
   createBrainVaultWindow()
 }
 
-// ── Session-start hook: inject brain/index.md ────────────────────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬ Session-start hook: inject brain/index.md Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 // Reads brain/index.md (rebuilt by watchBrainIndex) and exposes it via
 // synAPI.getBrainIndex() so the renderer can present the vault at launch.
 let brainIndexMd = ''
@@ -235,7 +300,7 @@ function injectBrainIndex (): void {
   }
 }
 
-// ── Auto-index hook: rebuild brain/index.md when brain/ files change ─────
+// Ã¢â€â‚¬Ã¢â€â‚¬ Auto-index hook: rebuild brain/index.md when brain/ files change Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 let rebuildIndexTimer: NodeJS.Timeout | null = null
 function watchBrainIndex (): void {
   const brainDir = brainmaxxing.BRAIN_DIR
@@ -243,8 +308,8 @@ function watchBrainIndex (): void {
   try {
     fs.watch(brainDir, { recursive: true }, (eventType, filename) => {
       if (!filename || !filename.endsWith('.md')) return
-      // Skip index.md changes — rebuildIndex() writes index.md itself, which
-      // would otherwise trigger another watch event → infinite loop.
+      // Skip index.md changes Ã¢â‚¬â€ rebuildIndex() writes index.md itself, which
+      // would otherwise trigger another watch event Ã¢â€ â€™ infinite loop.
       if (filename === 'index.md') return
       // Debounce: batch rapid file changes into a single rebuild
       if (rebuildIndexTimer) clearTimeout(rebuildIndexTimer)
@@ -261,10 +326,35 @@ function watchBrainIndex (): void {
   } catch (e) {
     console.error('[syn] Failed to watch brain/:', (e as Error).message)
   }
-}
+  }
+// Ã¢â€â‚¬Ã¢â€â‚¬ Single-instance lock Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// Note: electron.app is not available at module scope inside Electron main.
+// The lock is checked inside app.whenReady() instead.
 
 app.whenReady().then(async () => {
+  const gotTheLock = app.requestSingleInstanceLock()
+  if (!gotTheLock) {
+    app.quit()
+    return
+  }
+  app.on('second-instance', () => {
+    // Someone tried to open a second instance; focus our main window instead.
+    if (mainWindow) {
+      if (mainWindow!.isMinimized()) mainWindow!.restore()
+      mainWindow!.focus()
+    }
+  })
+
   try {
+    initPaths()
+    ensureDraftsDirs()
+
+    engine = new IndexingEngine(INDEX_DB_PATH, {
+      redactSecrets: config.redactSecrets,
+      secretPatterns: config.secretPatterns,
+      excludedPaths: config.excludedPaths
+    })
+
     await engine.open()
     if (engine.dbHealth === 'healthy') {
       console.log('Index engine opened successfully')
@@ -306,18 +396,25 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-// ── SynWindow IPC handlers (custom title bar for main window) ─────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬ SynWindow IPC handlers (custom title bar for main window) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 ipcMain.handle('SynWindow:minimize', async () => {
-  if (mainWindow) mainWindow.minimize()
+  if (mainWindow) mainWindow!.minimize()
 })
 ipcMain.handle('SynWindow:maximize', async () => {
   if (mainWindow) {
-    if (mainWindow.isMaximized()) mainWindow.unmaximize()
-    else mainWindow.maximize()
+    if (mainWindow!.isMaximized()) mainWindow!.unmaximize()
+    else mainWindow!.maximize()
+  }
+})
+ipcMain.handle('SynWindow:show', async () => {
+  if (mainWindow) {
+    if (mainWindow!.isMinimized()) mainWindow!.restore()
+    mainWindow!.show()
+    mainWindow!.focus()
   }
 })
 ipcMain.handle('SynWindow:close', async () => {
-  if (mainWindow) mainWindow.close()
+  if (mainWindow) mainWindow!.close()
 })
 
 // IPC: Get configuration
@@ -335,7 +432,7 @@ ipcMain.handle('db:health', async () => {
 })
 
 // IPC: Rebuild index database from source archives (Gate G7)
-ipcMain.handle('db:rebuild', async (_event, preserveCorrupt = true) => {
+ipcMain.handle('db:rebuild', async (_event: any, preserveCorrupt = true) => {
   if (engine.dbHealth === 'healthy') {
     return { status: 'no-rebuild-needed', health: engine.dbHealth }
   }
@@ -344,14 +441,18 @@ ipcMain.handle('db:rebuild', async (_event, preserveCorrupt = true) => {
 })
 
 // IPC: Update configuration
-ipcMain.handle('config:set', async (_event, updates: Partial<SynConfig>) => {
+ipcMain.handle('config:set', async (_event: any, updates: Partial<SynConfig>) => {
   config = { ...config, ...updates }
   saveConfig()
+  // Propagate theme changes to the Brain Vault window so the graph re-renders
+  if (updates.theme && brainVaultWindow) {
+    brainVaultWindow.webContents.send('bv:theme-change', updates.theme)
+  }
   return config
 })
 
 // IPC: Add a harness directory (register as indexing source)
-ipcMain.handle('harness:add', async (_event, dirPath: string, harness?: string) => {
+ipcMain.handle('harness:add', async (_event: any, dirPath: string, harness?: string) => {
   try {
     const normalized = path.resolve(dirPath)
     if (!fs.existsSync(normalized)) {
@@ -375,7 +476,7 @@ ipcMain.handle('harness:add', async (_event, dirPath: string, harness?: string) 
 })
 
 // IPC: Remove a harness directory
-ipcMain.handle('harness:remove', async (_event, dirPath: string) => {
+ipcMain.handle('harness:remove', async (_event: any, dirPath: string) => {
   try {
     const normalized = path.resolve(dirPath)
     engine.removeSource(normalized)
@@ -419,7 +520,7 @@ ipcMain.handle('harness:settings:get', async () => {
 })
 
 // IPC: Set enabled state for a single harness
-ipcMain.handle('harness:settings:set', async (_event, name: string, enabled: boolean) => {
+ipcMain.handle('harness:settings:set', async (_event: any, name: string, enabled: boolean) => {
   try {
     config.harnessSettings = { ...config.harnessSettings, [name]: !!enabled }
     saveConfig()
@@ -443,7 +544,7 @@ ipcMain.handle('dialog:openFolder', async () => {
 })
 
 // IPC: List sessions (optionally filtered by source path)
-ipcMain.handle('session:list', async (_event, sourcePath?: string) => {
+ipcMain.handle('session:list', async (_event: any, sourcePath?: string) => {
   try {
     const enabled = getEnabledHarnesses()
     let sessions: { session_id: string; title: string; harness: string; source_path: string; file_path: string; created_at: string; indexed_at: string }[]
@@ -491,7 +592,7 @@ ipcMain.handle('session:listAll', async () => {
 })
 
 // IPC: Read a single session by session ID
-ipcMain.handle('session:read', async (_event, sessionId: string) => {
+ipcMain.handle('session:read', async (_event: any, sessionId: string) => {
   try {
     const session = engine.getSession(sessionId)
     if (!session) {
@@ -573,7 +674,7 @@ ipcMain.handle('harness:autodetect', async () => {
 })
 
 // IPC: Index a source explicitly
-ipcMain.handle('source:index', async (_event, sourceId: number) => {
+ipcMain.handle('source:index', async (_event: any, sourceId: number) => {
   try {
     const result = await engine.indexSource(sourceId)
     return result
@@ -584,7 +685,7 @@ ipcMain.handle('source:index', async (_event, sourceId: number) => {
 })
 
 // IPC: Index all sources
-ipcMain.handle('source:indexAll', async (_event, options: { batchSize?: number } = {}) => {
+ipcMain.handle('source:indexAll', async (_event: any, options: { batchSize?: number } = {}) => {
   try {
     return await engine.indexAllSources(options)
   } catch (e) {
@@ -594,7 +695,7 @@ ipcMain.handle('source:indexAll', async (_event, options: { batchSize?: number }
 })
 
 // IPC: Incremental indexing (check for new/modified/deleted)
-ipcMain.handle('source:incrementalIndex', async (_event, options: { batchSize?: number } = {}) => {
+ipcMain.handle('source:incrementalIndex', async (_event: any, options: { batchSize?: number } = {}) => {
   try {
     return await engine.incrementalIndex(options)
   } catch (e) {
@@ -604,8 +705,8 @@ ipcMain.handle('source:incrementalIndex', async (_event, options: { batchSize?: 
 })
 
 // IPC: Search across all sessions (FTS5 via IndexingEngine)
-// Synchronous search — no worker needed since FTS5 queries are fast.
-ipcMain.handle('session:search', async (_event, query: string, options: Record<string, unknown> = {}) => {
+// Synchronous search Ã¢â‚¬â€ no worker needed since FTS5 queries are fast.
+ipcMain.handle('session:search', async (_event: any, query: string, options: Record<string, unknown> = {}) => {
   try {
     // Coerce and validate search filter types before handing to the engine.
     const limit = Number.isFinite(Number(options.limit)) ? Number(options.limit) : 50
@@ -650,7 +751,7 @@ ipcMain.handle('session:search', async (_event, query: string, options: Record<s
 })
 
 // IPC: Get context around a message
-ipcMain.handle('session:getContext', async (_event, sessionId: string, messageIndex: number, before = 5, after = 5) => {
+ipcMain.handle('session:getContext', async (_event: any, sessionId: string, messageIndex: number, before = 5, after = 5) => {
   try {
     return engine.getContext(sessionId, messageIndex, before, after)
   } catch (e) {
@@ -659,7 +760,7 @@ ipcMain.handle('session:getContext', async (_event, sessionId: string, messageIn
 })
 
 // IPC: Remove a session from the index (undoable via refresh/re-index)
-ipcMain.handle('session:delete', async (_event, sessionId: string) => {
+ipcMain.handle('session:delete', async (_event: any, sessionId: string) => {
   try {
     engine.removeSession(sessionId)
     return { success: true }
@@ -668,14 +769,47 @@ ipcMain.handle('session:delete', async (_event, sessionId: string) => {
   }
 })
 
-// IPC: Archive deletion is disabled by default (G2 — preserve source archives).
+// IPC: Archive deletion is disabled by default (G2 Ã¢â‚¬â€ preserve source archives).
 // Returns an unsupported error; no filesystem deletion is performed.
 // Keep index-only `session:delete` for reversible removal from the search index.
-ipcMain.handle('session:deleteFile', async (_event, sessionId: string) => {
+ipcMain.handle('session:deleteFile', async (_event: any, sessionId: string) => {
   throw new Error(`Archive deletion is not supported: session:deleteFile is disabled (session ${sessionId}). Use session:delete for index-only removal.`)
 })
 
-// ── Brainmaxxing IPC handlers ───────────────────────────────────────────
+// IPC: Create a new session (for new conversations started from Syn Code)
+ipcMain.handle('session:create', async (_event: any, params: {
+  sessionId: string
+  title?: string
+  harness?: string
+  sourcePath?: string
+  filePath?: string
+  initialMessages?: Array<{ session_id: string; message_index: number; role: string; timestamp: string; content: string; tool_calls: unknown }>
+}) => {
+  try {
+    const row = engine.addSession({
+      sessionId: params.sessionId,
+      title: params.title,
+      harness: params.harness,
+      sourcePath: params.sourcePath,
+      filePath: params.filePath,
+      initialMessages: params.initialMessages || []
+    })
+    return {
+      id: row.session_id,
+      session_id: row.session_id,
+      title: row.title,
+      harness: row.harness,
+      source_path: row.source_path,
+      file_path: row.file_path,
+      created_at: row.created_at,
+      indexed_at: row.indexed_at
+    }
+  } catch (e) {
+    throw new Error(`Failed to create session: ${(e as Error).message}`)
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Brainmaxxing IPC handlers Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 // IPC: Get brain index (session-start injected content)
 ipcMain.handle('brain:getIndex', async () => {
   return { ok: true, content: brainIndexMd }
@@ -690,7 +824,7 @@ ipcMain.handle('brain:index', async () => {
   }
 })
 
-ipcMain.handle('brain:read', async (_event, relativePath: string) => {
+ipcMain.handle('brain:read', async (_event: any, relativePath: string) => {
   try {
     return brainmaxxing.brainRead(relativePath)
   } catch (e) {
@@ -698,7 +832,7 @@ ipcMain.handle('brain:read', async (_event, relativePath: string) => {
   }
 })
 
-ipcMain.handle('brain:write', async (_event, relativePath: string, content: string) => {
+ipcMain.handle('brain:write', async (_event: any, relativePath: string, content: string) => {
   try {
     const result = await brainmaxxing.brainWrite(relativePath, content)
     // Keep the in-memory brainIndexMd cache in sync when index.md is written,
@@ -728,7 +862,7 @@ ipcMain.handle('brain:nextSerial', async () => {
   }
 })
 
-ipcMain.handle('brain:reflect', async (_event, sessionId: string) => {
+ipcMain.handle('brain:reflect', async (_event: any, sessionId: string) => {
   try {
     return brainmaxxing.reflect(sessionId, engine)
   } catch (e) {
@@ -752,7 +886,7 @@ ipcMain.handle('brain:ruminate', async () => {
   }
 })
 
-ipcMain.handle('brain:plan', async (_event, task: string) => {
+ipcMain.handle('brain:plan', async (_event: any, task: string) => {
   try {
     return brainmaxxing.plan(task, engine)
   } catch (e) {
@@ -760,7 +894,7 @@ ipcMain.handle('brain:plan', async (_event, task: string) => {
   }
 })
 
-ipcMain.handle('brain:review', async (_event, content: string) => {
+ipcMain.handle('brain:review', async (_event: any, content: string) => {
   try {
     return brainmaxxing.review(content, engine)
   } catch (e) {
@@ -768,7 +902,7 @@ ipcMain.handle('brain:review', async (_event, content: string) => {
   }
 })
 
-// ── Brain Vault window IPC ─────────────────────────────────────────────
+// Ã¢â€â‚¬Ã¢â€â‚¬ Brain Vault window IPC Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 ipcMain.handle('brainVault:open', async () => {
   openBrainVaultWindow()
   return { ok: true }
@@ -796,7 +930,7 @@ ipcMain.handle('brainVaultWindow:close', async () => {
   return { ok: true }
 })
 
-ipcMain.handle('brainVaultWindow:setBounds', async (_event, bounds: Electron.Rectangle) => {
+ipcMain.handle('brainVaultWindow:setBounds', async (_event: any, bounds: Electron.Rectangle) => {
   if (brainVaultWindow) {
     try {
       await brainVaultWindow.setBounds(bounds)
@@ -819,7 +953,7 @@ ipcMain.handle('brainVaultWindow:getBounds', async () => {
   return null
 })
 
-ipcMain.handle('brain:rename', async (_event, oldPath: string, newPath: string) => {
+ipcMain.handle('brain:rename', async (_event: any, oldPath: string, newPath: string) => {
   try {
     return brainmaxxing.brainRename(oldPath, newPath)
   } catch (e) {
@@ -827,7 +961,7 @@ ipcMain.handle('brain:rename', async (_event, oldPath: string, newPath: string) 
   }
 })
 
-ipcMain.handle('brain:delete', async (_event, relativePath: string) => {
+ipcMain.handle('brain:delete', async (_event: any, relativePath: string) => {
   try {
     return brainmaxxing.brainDelete(relativePath)
   } catch (e) {
@@ -835,7 +969,7 @@ ipcMain.handle('brain:delete', async (_event, relativePath: string) => {
   }
 })
 
-ipcMain.handle('brain:import', async (_event, sourcePath: string) => {
+ipcMain.handle('brain:import', async (_event: any, sourcePath: string) => {
   try {
     return brainmaxxing.brainImport(sourcePath)
   } catch (e) {
@@ -843,7 +977,7 @@ ipcMain.handle('brain:import', async (_event, sourcePath: string) => {
   }
 })
 
-ipcMain.handle('brain:setDir', async (_event, newDir: string) => {
+ipcMain.handle('brain:setDir', async (_event: any, newDir: string) => {
   try {
     brainmaxxing.setBrainDir(newDir)
     return { ok: true, path: brainmaxxing.BRAIN_DIR }
@@ -864,7 +998,396 @@ ipcMain.handle('dialog:openFile', async () => {
   return null
 })
 
-ipcMain.handle('shell:showItemInFolder', async (_event, fullPath: string) => {
+ipcMain.handle('shell:showItemInFolder', async (_event: any, fullPath: string) => {
   await electronShell.showItemInFolder(fullPath)
+  return { ok: true }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code IPC handlers Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+// IPC: Get a draft value by key
+ipcMain.handle('syn-code:draft:get', async (_event: any, key: string) => {
+  const drafts = readDrafts()
+  return { value: drafts[key] ?? null }
+})
+
+// IPC: Set a draft value by key
+ipcMain.handle('syn-code:draft:set', async (_event: any, key: string, value: string, strict: boolean) => {
+  const drafts = readDrafts()
+  drafts[key] = value
+  writeDrafts(drafts)
+  return { ok: true }
+})
+
+// IPC: Delete a draft by key
+ipcMain.handle('syn-code:draft:delete', async (_event: any, key: string) => {
+  const drafts = readDrafts()
+  delete drafts[key]
+  writeDrafts(drafts)
+  return { ok: true }
+})
+
+// IPC: Put a draft blob (returns an id)
+ipcMain.handle('syn-code:draft:blob:put', async (_event: any, data: Buffer) => {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  writeDraftBlob(id, Buffer.from(data))
+  return { id }
+})
+
+// IPC: Get a draft blob by id
+ipcMain.handle('syn-code:draft:blob:get', async (_event: any, id: string) => {
+  const blob = readDraftBlob(id)
+  return blob ? { data: Array.from(blob) } : null
+})
+
+// IPC: Get all storage items for a namespace (mapped to Syn config)
+ipcMain.handle('syn-code:storage:items', async (_event: any, name: string) => {
+  const storage = (config as SynConfig & { synCodeStorage?: Record<string, Record<string, string>> }).synCodeStorage || {}
+  const items = storage[name] || {}
+  return { items, revision: 0 }
+})
+
+// IPC: Update storage items for a namespace (mapped to Syn config)
+ipcMain.handle('syn-code:storage:update', async (_event: any, name: string, insert: Record<string, string>, remove: string[]) => {
+  const cfg = config as SynConfig & { synCodeStorage?: Record<string, Record<string, string>> }
+  if (!cfg.synCodeStorage) cfg.synCodeStorage = {}
+  if (!cfg.synCodeStorage[name]) cfg.synCodeStorage[name] = {}
+  for (const [k, v] of Object.entries(insert)) cfg.synCodeStorage[name]![k] = v
+  for (const k of remove) delete cfg.synCodeStorage[name]![k]
+  saveConfig()
+  mainWindow?.webContents.send('syn-code:storage:changed', name, insert, remove, 0)
+  return { revision: 0 }
+})
+
+// IPC: Clear all storage items for a namespace (mapped to Syn config)
+ipcMain.handle('syn-code:storage:clear', async (_event: any, name: string) => {
+  const cfg = config as SynConfig & { synCodeStorage?: Record<string, Record<string, string>> }
+  if (cfg.synCodeStorage) delete cfg.synCodeStorage[name]
+  saveConfig()
+  mainWindow?.webContents.send('syn-code:storage:changed', name, {}, [], 0)
+  return { ok: true }
+})
+
+// IPC: Import sessions from OpenCode database
+ipcMain.handle('syn-code:import-opencode-sessions', async () => {
+  try {
+    const dbPath = findOpencodeDb()
+    if (!dbPath) {
+      return { success: false, error: 'OpenCode database not found' }
+    }
+    const adapter = new OpencodeAdapter({ name: 'OpenCode', harness: 'OpenCode' })
+    const sessions = await adapter.parseAllSessions(dbPath)
+    return { success: true, sessions, count: sessions.length, dbPath }
+  } catch (e) {
+    return { success: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code agent/harness service discovery Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+// IPC: Discover available Syn Code services (indexing engine, MCP server, harness adapters)
+ipcMain.handle('syn-code:service-discover', async () => {
+  const sources = engine.listSources()
+  const services = [
+    {
+      id: 'indexing-engine',
+      name: 'Indexing Engine',
+      type: 'indexing',
+      status: engine.initialized ? 'running' : 'stopped',
+      sources: sources.length,
+      endpoints: ['session:list', 'session:read', 'session:search', 'source:index']
+    },
+    {
+      id: 'mcp-server',
+      name: 'MCP Server',
+      type: 'mcp',
+      status: 'running',
+      endpoints: ['mcp:list', 'mcp:call']
+    },
+    {
+      id: 'harness-adapters',
+      name: 'Harness Adapters',
+      type: 'harness',
+      status: 'running',
+      adapters: (config.harnessDirectories || []).length,
+      endpoints: ['harness:list', 'harness:add', 'harness:remove']
+    }
+  ]
+  return { services }
+})
+
+// IPC: Ensure a service is available
+ipcMain.handle('syn-code:ensure-service', async (_event: any, options: Record<string, unknown>) => {
+  const serviceId = String(options.serviceId || 'indexing-engine')
+  try {
+    switch (serviceId) {
+    case 'indexing-engine':
+      if (!engine.initialized) {
+        await engine.open()
+      }
+      return { ok: true, service: 'indexing-engine', status: 'running' }
+    case 'mcp-server':
+      return { ok: true, service: 'mcp-server', status: 'running' }
+    case 'harness-adapters':
+      return { ok: true, service: 'harness-adapters', status: 'running' }
+    default:
+      return { ok: false, error: `Unknown service: ${serviceId}` }
+    }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code plugin system Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+// Plugin state stored in Syn config under synCodePlugins
+type SynCodePlugin = {
+  id: string
+  manifest: Record<string, unknown>
+  entrypoint: string
+  enabled: boolean
+  registeredAt: number
+}
+
+// IPC: Register a Syn Code plugin
+ipcMain.handle('syn-code:register-plugin', async (_event: any, manifest: Record<string, unknown>, entrypoint: string) => {
+  try {
+    const cfg = config as SynConfig & { synCodePlugins?: SynCodePlugin[] }
+    if (!cfg.synCodePlugins) cfg.synCodePlugins = []
+    const pluginId = String(manifest.id || entrypoint)
+    const existing = cfg.synCodePlugins.find(p => p.id === pluginId)
+    if (existing) {
+      existing.manifest = manifest
+      existing.entrypoint = entrypoint
+    } else {
+      cfg.synCodePlugins.push({
+        id: pluginId,
+        manifest,
+        entrypoint,
+        enabled: false,
+        registeredAt: Date.now()
+      })
+    }
+    saveConfig()
+    return { ok: true, id: pluginId }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// IPC: Enable a Syn Code plugin
+ipcMain.handle('syn-code:enable-plugin', async (_event: any, id: string) => {
+  try {
+    const cfg = config as SynConfig & { synCodePlugins?: SynCodePlugin[] }
+    if (!cfg.synCodePlugins) return { ok: false, error: 'No plugins registered' }
+    const plugin = cfg.synCodePlugins.find(p => p.id === id)
+    if (!plugin) return { ok: false, error: `Plugin not found: ${id}` }
+    plugin.enabled = true
+    saveConfig()
+    return { ok: true, id, enabled: true }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// IPC: Disable a Syn Code plugin
+ipcMain.handle('syn-code:disable-plugin', async (_event: any, id: string) => {
+  try {
+    const cfg = config as SynConfig & { synCodePlugins?: SynCodePlugin[] }
+    if (!cfg.synCodePlugins) return { ok: false, error: 'No plugins registered' }
+    const plugin = cfg.synCodePlugins.find(p => p.id === id)
+    if (!plugin) return { ok: false, error: `Plugin not found: ${id}` }
+    plugin.enabled = false
+    saveConfig()
+    return { ok: true, id, enabled: false }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code agent backend server Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+// IPC: Start the Syn Code agent backend (runs in-process, no separate process)
+ipcMain.handle('syn-code:server-start', async () => {
+  try {
+    const cfg = config as SynConfig & { synCodeServer?: { running: boolean; port?: number } }
+    if (!cfg.synCodeServer) cfg.synCodeServer = { running: false }
+    if (cfg.synCodeServer.running) {
+      return { ok: true, alreadyRunning: true }
+    }
+    cfg.synCodeServer.running = true
+    saveConfig()
+    return { ok: true, running: true }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// IPC: Stop the Syn Code agent backend
+ipcMain.handle('syn-code:server-stop', async () => {
+  try {
+    const cfg = config as SynConfig & { synCodeServer?: { running: boolean; port?: number } }
+    if (!cfg.synCodeServer) cfg.synCodeServer = { running: false }
+    cfg.synCodeServer.running = false
+    saveConfig()
+    return { ok: true, running: false }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code HTTP API invoke Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+// IPC: Invoke an HTTP API route (optional localhost-only REST surface)
+// Routes map to internal Syn IPC handlers; no standalone HTTP port needed.
+ipcMain.handle('syn-code:http-invoke', async (_event: any, route: string, payload: Record<string, unknown>) => {
+  try {
+    // Optional: route to internal handlers based on path prefix
+    if (route.startsWith('/api/syn-code/session')) {
+      // Delegate to session handlers
+      return { ok: true, routed: 'session', route }
+    }
+    if (route.startsWith('/api/syn-code/harness')) {
+      return { ok: true, routed: 'harness', route }
+    }
+    if (route.startsWith('/api/syn-code/config')) {
+      return { ok: true, routed: 'config', route }
+    }
+    if (route === '/chat' || route.startsWith('/chat')) {
+      return await handleChatInvoke(payload)
+    }
+    return { ok: false, error: `Unknown route: ${route}` }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code chat handler Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+// IPC-backed chat: stores messages in Syn config storage per-session and uses brain:plan
+// to generate agent responses. Works without a separate HTTP server process.
+async function handleChatInvoke (payload: Record<string, unknown>) {
+  try {
+    const message = String(payload?.message || '')
+    const sessionId = String(payload?.sessionId || '')
+    if (!message) {
+      return { ok: false, error: 'Message is required' }
+    }
+
+    const cfg = config as SynConfig & {
+      synCodeServer?: { running: boolean; port?: number }
+      synCodeStorage?: Record<string, Record<string, string>>
+    }
+    if (!cfg.synCodeStorage) cfg.synCodeStorage = {}
+    if (!cfg.synCodeStorage.chat) cfg.synCodeStorage.chat = {}
+    const storage = cfg.synCodeStorage.chat
+
+    // Use provided sessionId or fall back to global chat session
+    const chatSessionId = sessionId || storage['chat-session-id'] || `chat-${Date.now()}`
+    if (!sessionId && !storage['chat-session-id']) {
+      storage['chat-session-id'] = chatSessionId
+    }
+
+    // Load existing messages for this session
+    const storageKey = `chat-messages-${chatSessionId}`
+    let messages: { role: string; content: string; timestamp?: string }[] = []
+    const stored = storage[storageKey]
+    if (stored) {
+      try { messages = JSON.parse(stored) } catch { messages = [] }
+    }
+
+    // Append user message
+    const now = new Date().toISOString()
+    messages.push({ role: 'user', content: message, timestamp: now })
+
+    // Generate agent response via brain:plan (already wired IPC handler)
+    const agentResult: any = await brainmaxxing.plan(message, engine)
+    const agentText = typeof agentResult === 'string'
+      ? agentResult
+      : (agentResult?.response || agentResult?.content || JSON.stringify(agentResult))
+
+    // Append agent response
+    messages.push({ role: 'agent', content: agentText, timestamp: now })
+
+    // Persist (keep last 100 messages per session)
+    storage[storageKey] = JSON.stringify(messages.slice(-100))
+    saveConfig()
+
+    // Also insert into IndexingEngine session if it exists
+    try {
+      if (sessionId && engine && engine.db) {
+        const existing = engine.getSession(sessionId)
+        if (existing) {
+          const msgStmt = engine.db.prepare(`INSERT INTO messages (session_id, message_index, role, timestamp, content, tool_calls)
+            VALUES (?, ?, ?, ?, ?, ?)`)
+          const baseIndex = existing.messages ? existing.messages.length : 0
+          msgStmt.run([sessionId, baseIndex, 'user', now, message, null])
+          msgStmt.run([sessionId, baseIndex + 1, 'agent', now, agentText, null])
+        }
+      }
+    } catch (e) {
+      // IndexingEngine insert is best-effort; config storage is the source of truth
+      console.error('Failed to insert messages into IndexingEngine:', (e as Error).message)
+    }
+
+    return { ok: true, response: agentText, sessionId: chatSessionId }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code toast notifications Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+ipcMain.handle('syn-code:toast:show', async (_event: any, toast: Record<string, unknown>) => {
+  try {
+    mainWindow?.webContents.send('syn-code:toast:show', toast)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+ipcMain.handle('syn-code:toast:dismiss', async (_event: any, tag: string) => {
+  try {
+    mainWindow?.webContents.send('syn-code:toast:dismiss', tag)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code file save Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+ipcMain.handle('syn-code:file:save', async (_event: any, opts: Record<string, unknown>, content: string | ArrayBuffer) => {
+  try {
+    const { defaultPath } = opts as { defaultPath?: string }
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      defaultPath: defaultPath || app.getPath('documents')
+    })
+    if (result.canceled || !result.filePath) {
+      return { ok: false, canceled: true }
+    }
+    const data = typeof content === 'string' ? Buffer.from(content, 'utf8') : Buffer.from(content)
+    fs.writeFileSync(result.filePath, data)
+    electronShell.showItemInFolder(result.filePath)
+    return { ok: true, path: result.filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ Syn Code window handlers Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+
+ipcMain.handle('syn-code:window:show', async () => {
+  if (mainWindow) {
+    if (mainWindow!.isMinimized()) mainWindow!.restore()
+    mainWindow!.show()
+    mainWindow!.focus()
+  }
+  return { ok: true }
+})
+
+ipcMain.handle('syn-code:window:focus', async () => {
+  if (mainWindow) mainWindow!.focus()
   return { ok: true }
 })

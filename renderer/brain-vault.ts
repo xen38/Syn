@@ -118,6 +118,59 @@ type BvNode = { id: string; label: string; x: number; y: number; vx: number; vy:
 
 let nodes: Map<string, BvNode> = new Map()
 let edges: Array<{ source: string; target: string }> = []
+
+// === Theme state ===
+// Tracked so the graph re-renders with theme-aware colors when the app theme changes.
+// Initial value is set by the bv:theme-change IPC from main (also sent on window load).
+let currentTheme: 'obsidian' | 'aether' | 'lumina' = 'obsidian'
+
+// Theme-aware color palette for the graph canvas.
+// Colors are chosen for readability/contrast on each theme's background.
+function getThemeColors (theme: 'obsidian' | 'aether' | 'lumina') {
+  const base = {
+    // Node fill colors
+    nodeFill: '#6b7280',        // neutral gray, contrasts on both dark/light
+    nodeFillHover: '#4a90e2',   // blue
+    nodeFillSelected: '#53C68B', // green
+    // Node stroke
+    nodeStroke: '#9ca3af',
+    nodeStrokeHover: '#53C68B',
+    // Label text (needs high contrast against bg-canvas)
+    labelText: '#F1F5F9',
+    // Empty state hint text
+    emptyText: '#94A3B8',
+    // Edge gradient
+    edgeStart: '#10B981',
+    edgeEnd: '#34d399'
+  }
+  if (theme === 'aether') {
+    return {
+      nodeFill: '#6b7280',
+      nodeFillHover: '#FF5500',
+      nodeFillSelected: '#FF5500',
+      nodeStroke: '#9ca3af',
+      nodeStrokeHover: '#FF5500',
+      labelText: '#ECEEF2',
+      emptyText: '#9DA3B0',
+      edgeStart: '#FF5500',
+      edgeEnd: '#FF8533'
+    }
+  }
+  if (theme === 'lumina') {
+    return {
+      nodeFill: '#4b5563',
+      nodeFillHover: '#4F46E5',
+      nodeFillSelected: '#4F46E5',
+      nodeStroke: '#6b7280',
+      nodeStrokeHover: '#4F46E5',
+      labelText: '#0F172A',
+      emptyText: '#475569',
+      edgeStart: '#4F46E5',
+      edgeEnd: '#818cf8'
+    }
+  }
+  return base
+}
 let selectedNode: BvNode | null = null
 let hoveredNode: BvNode | null = null
 let ctxTargetNode: BvNode | null = null
@@ -287,7 +340,7 @@ const IPC_TIMEOUT_MS = 10000
 
 function withTimeout <T> (promise: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | null = null
-  const timeout = new Promise<never>((_resolve, reject) => {
+  const timeout: Promise<never> = new Promise((_resolve, reject) => {
     timer = setTimeout(() => reject(new Error(`IPC timeout after ${ms}ms`)), ms)
   })
   return Promise.race([promise, timeout]).finally(() => {
@@ -354,6 +407,17 @@ if (bvSynAPI && typeof bvSynAPI.onBvEnterFullscreen === 'function') {
   })
   bvSynAPI.onBvLeaveFullscreen(() => {
     try { resizeCanvas(); centerGraph() } catch (e) { console.error('bv:leave-fullscreen error:', e) }
+  })
+}
+
+// Handle theme changes from the main app so the graph re-renders with theme-aware colors
+if (bvSynAPI && typeof bvSynAPI.onBvThemeChange === 'function') {
+  bvSynAPI.onBvThemeChange((_event: unknown, theme: unknown) => {
+    try {
+      currentTheme = theme as 'obsidian' | 'aether' | 'lumina'
+      // Force an immediate re-render with the new colors
+      render()
+    } catch (e) { console.error('bv:theme-change error:', e) }
   })
 }
 
@@ -736,16 +800,17 @@ function getNodeAt (wx: number, wy: number) {
 function drawNode (ctx: CanvasRenderingContext2D, n: { id: string; label: string; x: number; y: number; vx: number; vy: number; fixed: boolean; labelY?: number }, isHover: boolean, isSelected: boolean) {
   const s = worldToScreen(n.x, n.y)
   const r = 14
+  const colors = getThemeColors(currentTheme)
   ctx.beginPath()
   ctx.arc(s.x, s.y, r, 0, Math.PI * 2)
-  ctx.fillStyle = isSelected ? '#53C68B' : (isHover ? '#4a90e2' : '#6b7280')
+  ctx.fillStyle = isSelected ? colors.nodeFillSelected : (isHover ? colors.nodeFillHover : colors.nodeFill)
   ctx.fill()
-  ctx.strokeStyle = isSelected || isHover ? '#53C68B' : '#9ca3af'
+  ctx.strokeStyle = isSelected || isHover ? colors.nodeStrokeHover : colors.nodeStroke
   ctx.lineWidth = 2
   ctx.stroke()
   // Draw label with collision-avoided vertical offset
   const labelY = n.labelY !== undefined ? n.labelY : s.y + r + 14
-  ctx.fillStyle = '#cccccc'
+  ctx.fillStyle = colors.labelText
   ctx.font = '11px system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -794,9 +859,10 @@ function resolveLabelOverlaps () {
 function drawEdge (ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }) {
   const sa = worldToScreen(a.x, a.y)
   const sb = worldToScreen(b.x, b.y)
+  const colors = getThemeColors(currentTheme)
   const gradient = ctx.createLinearGradient(sa.x, sa.y, sb.x, sb.y)
-  gradient.addColorStop(0, '#4f46e5')
-  gradient.addColorStop(1, '#7c3aed')
+  gradient.addColorStop(0, colors.edgeStart)
+  gradient.addColorStop(1, colors.edgeEnd)
   const cx = (sa.x + sb.x) / 2
   const cy = (sa.y + sb.y) / 2
   const dx = sb.x - sa.x
@@ -826,7 +892,8 @@ function render () {
 
   // Fallback: if no nodes, draw a centered hint on the canvas
   if (nodes.size === 0) {
-    ctx.fillStyle = '#666666'
+    const colors = getThemeColors(currentTheme)
+    ctx.fillStyle = colors.emptyText
     ctx.font = '14px system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'

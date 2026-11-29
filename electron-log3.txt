@@ -1,0 +1,7 @@
+
+Index engine opened successfully
+[syn] Brain index injected at session start (1926 chars)
+[syn] Auto-registered brain/ vault as source 13
+Creating window...
+Window created, loading index.html...
+index.html loaded

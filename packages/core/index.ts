@@ -892,6 +892,74 @@ export class IndexingEngine {
     return true
   }
 
+  /**
+   * Create a new session in the index (for new conversations started from Syn Code).
+   * @param sessionId - Unique session id (UUID)
+   * @param title - Session title
+   * @param harness - Harness name (e.g. 'syn-code')
+   * @param sourcePath - Source path identifier
+   * @param filePath - Session file path (may be virtual/empty)
+   * @param initialMessages - Optional initial messages to insert
+   * @returns The created SessionRow
+   */
+  addSession ({
+    sessionId,
+    title,
+    harness = 'syn-code',
+    sourcePath = '',
+    filePath = '',
+    initialMessages = []
+  }: {
+    sessionId: string
+    title?: string
+    harness?: string
+    sourcePath?: string
+    filePath?: string
+    initialMessages?: Message[]
+  }): SessionRow {
+    if (!this.db) throw new Error('Database not open')
+    const now = new Date().toISOString()
+    const content = initialMessages.map(m => `${m.role}: ${m.content}`).join('\n')
+    const contentHash = crypto.createHash('sha256').update(content).digest('hex')
+    const fileHash = crypto.createHash('sha256').update(filePath + '|' + now).digest('hex')
+
+    this.db.prepare(`INSERT INTO sessions (session_id, title, harness, source_path, file_path, file_ext,
+                            file_mtime, file_size, file_hash, created_at, content_hash, content)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run([
+        sessionId,
+        title || 'New Session',
+        harness,
+        sourcePath,
+        filePath,
+        path.extname(filePath).toLowerCase() || '',
+        Date.now(),
+        Buffer.byteLength(content, 'utf8'),
+        fileHash,
+        now,
+        contentHash,
+        content
+      ])
+
+    const insertMessage = this.db.prepare(`INSERT INTO messages (session_id, message_index, role, timestamp, content, tool_calls)
+      VALUES (?, ?, ?, ?, ?, ?)`)
+    for (const m of initialMessages) {
+      insertMessage.run([
+        sessionId,
+        m.message_index ?? 0,
+        m.role,
+        m.timestamp || now,
+        m.content,
+        m.tool_calls != null ? JSON.stringify(m.tool_calls) : null
+      ])
+    }
+
+    const row = this.db
+      .prepare('SELECT * FROM sessions WHERE session_id = ?')
+      .get(sessionId) as SessionRow
+    return row
+  }
+
   _detectHarness (dirPath: string): string {
     return this.registry.detectHarness(dirPath)
   }
