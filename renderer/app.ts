@@ -149,15 +149,6 @@ const setup = async () => {
     })
   }
 
-  // Brain button click - opens standalone Brain Vault window
-  if (btnBrain) {
-    btnBrain.addEventListener('click', (e) => {
-      e.preventDefault()
-      e.stopPropagation()
-      synAPI.brainVaultOpen()
-    })
-  }
-
   // ═══ Mode Switcher: Syn Code / Syn Brain ══════════════════════════════════════════════════════════════════════════════════════════════════════════
   //
   // ARCHITECTURE NOTES (foundation for future Syn Code harness/agent-client):

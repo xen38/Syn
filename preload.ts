@@ -20,9 +20,9 @@ export interface SynAPI {
 
   // Sessions
   listSessions: (sourcePath: string) => Promise<unknown>
-  listAllSessions: () => Promise<unknown>
+  listAllSessions: (args?: { harness?: string }) => Promise<unknown>
   readSession: (sessionId: string) => Promise<unknown>
-  createSession: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; initialMessages?: unknown[] }) => Promise<unknown>
+  createSession: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; projectId?: string; initialMessages?: unknown[] }) => Promise<unknown>
   deleteSession: (sessionId: string) => Promise<unknown>
   searchSessions: (query: string, options: Record<string, unknown>) => Promise<unknown>
   getContext: (sessionId: string, messageIndex: number, before: number, after: number) => Promise<unknown>
@@ -44,15 +44,6 @@ export interface SynAPI {
   brainPlan: (sessionId: string) => Promise<unknown>
   brainReview: (sessionId: string) => Promise<unknown>
 
-  // Brain Vault window
-  brainVaultOpen: () => Promise<unknown>
-  brainVaultWindowMinimize: () => Promise<unknown>
-  brainVaultWindowMaximize: () => Promise<unknown>
-  brainVaultWindowClose: () => Promise<unknown>
-  brainVaultWindowSetBounds: (bounds: Record<string, unknown>) => Promise<unknown>
-  brainVaultWindowGetBounds: () => Promise<unknown>
-  brainDir: () => Promise<unknown>
-
   // Main window controls (custom title bar)
   synWindow: {
     minimize: () => Promise<unknown>
@@ -60,12 +51,6 @@ export interface SynAPI {
     show: () => Promise<unknown>
     close: () => Promise<unknown>
   }
-
-  // Brain Vault window shown notification (for canvas resize)
-  onBvWindowShown: (cb: (...args: unknown[]) => void) => void
-  onBvEnterFullscreen: (cb: (...args: unknown[]) => void) => void
-  onBvLeaveFullscreen: (cb: (...args: unknown[]) => void) => void
-  onBvThemeChange: (cb: (...args: unknown[]) => void) => void
 
   // File dialogs
   openFileDialog: () => Promise<unknown>
@@ -117,6 +102,21 @@ export interface SynAPI {
   // Syn Code window
   synCodeWindowShow: () => Promise<unknown>
   synCodeWindowFocus: () => Promise<unknown>
+
+  // Syn Code providers
+  synCodeProvidersGet: () => Promise<unknown>
+  synCodeProvidersSet: (providers: unknown[]) => Promise<unknown>
+  synCodeProviderSet: (provider: unknown) => Promise<unknown>
+  synCodeProviderDelete: (providerId: string) => Promise<unknown>
+
+  // Syn Code models
+  synCodeModelsFetch: (providerId: string) => Promise<unknown>
+  synCodeModelToggle: (params: { modelId: string; active: boolean }) => Promise<unknown>
+
+  // Syn Code projects
+  synCodeProjectsGet: () => Promise<unknown>
+  synCodeProjectsSet: (project: unknown) => Promise<unknown>
+  synCodeProjectDelete: (projectId: string) => Promise<unknown>
 }
 
 const synAPI: SynAPI = {
@@ -139,7 +139,7 @@ const synAPI: SynAPI = {
 
   // Sessions
   listSessions: (sourcePath) => ipcRenderer.invoke('session:list', sourcePath),
-  listAllSessions: () => ipcRenderer.invoke('session:listAll'),
+  listAllSessions: (args?: { harness?: string }) => ipcRenderer.invoke('session:listAll', args),
   readSession: (sessionId) => ipcRenderer.invoke('session:read', sessionId),
   createSession: (params) => ipcRenderer.invoke('session:create', params),
   deleteSession: (sessionId) => ipcRenderer.invoke('session:delete', sessionId),
@@ -164,15 +164,6 @@ const synAPI: SynAPI = {
   brainPlan: (sessionId) => ipcRenderer.invoke('brain:plan', sessionId),
   brainReview: (sessionId) => ipcRenderer.invoke('brain:review', sessionId),
 
-  // Brain Vault window
-  brainVaultOpen: () => ipcRenderer.invoke('brainVault:open'),
-  brainVaultWindowMinimize: () => ipcRenderer.invoke('brainVaultWindow:minimize'),
-  brainVaultWindowMaximize: () => ipcRenderer.invoke('brainVaultWindow:maximize'),
-  brainVaultWindowClose: () => ipcRenderer.invoke('brainVaultWindow:close'),
-  brainVaultWindowSetBounds: (bounds) => ipcRenderer.invoke('brainVaultWindow:setBounds', bounds),
-  brainVaultWindowGetBounds: () => ipcRenderer.invoke('brainVaultWindow:getBounds'),
-  brainDir: () => ipcRenderer.invoke('brain:dir'),
-
   // Main window controls (custom title bar)
   synWindow: {
     minimize: () => ipcRenderer.invoke('SynWindow:minimize'),
@@ -182,11 +173,6 @@ const synAPI: SynAPI = {
   },
 
   // Brain Vault window shown notification (for canvas resize)
-  onBvWindowShown: (cb) => ipcRenderer.on('bv:window-shown', cb),
-  onBvEnterFullscreen: (cb) => ipcRenderer.on('bv:enter-fullscreen', cb),
-  onBvLeaveFullscreen: (cb) => ipcRenderer.on('bv:leave-fullscreen', cb),
-  onBvThemeChange: (cb: (...args: unknown[]) => void) => ipcRenderer.on('bv:theme-change', cb),
-
   // File dialogs
   openFileDialog: () => ipcRenderer.invoke('dialog:openFile'),
   openFolderDialog: () => ipcRenderer.invoke('dialog:openFolder'),
@@ -236,7 +222,22 @@ const synAPI: SynAPI = {
 
   // Syn Code window
   synCodeWindowShow: () => ipcRenderer.invoke('syn-code:window:show'),
-  synCodeWindowFocus: () => ipcRenderer.invoke('syn-code:window:focus')
+  synCodeWindowFocus: () => ipcRenderer.invoke('syn-code:window:focus'),
+
+  // Syn Code providers
+  synCodeProvidersGet: () => ipcRenderer.invoke('syn-code:providers:get'),
+  synCodeProvidersSet: (providers) => ipcRenderer.invoke('syn-code:providers:set', providers),
+  synCodeProviderSet: (provider) => ipcRenderer.invoke('syn-code:provider:set', provider),
+  synCodeProviderDelete: (providerId) => ipcRenderer.invoke('syn-code:provider:delete', providerId),
+
+  // Syn Code models
+  synCodeModelsFetch: (providerId) => ipcRenderer.invoke('syn-code:models:fetch', providerId),
+  synCodeModelToggle: (params) => ipcRenderer.invoke('syn-code:model:toggle', params),
+
+  // Syn Code projects
+  synCodeProjectsGet: () => ipcRenderer.invoke('syn-code:projects:get'),
+  synCodeProjectsSet: (project) => ipcRenderer.invoke('syn-code:projects:set', project),
+  synCodeProjectDelete: (projectId) => ipcRenderer.invoke('syn-code:project:delete', projectId)
 }
 
 // Expose as synAPI, with locateAPI alias for backward compatibility.
@@ -258,7 +259,9 @@ const electronBridge: Record<string, unknown> = {
   windowID: 'main',
   bootstrap: undefined,
   storageSnapshot: async (): Promise<{ config: unknown; sessions: unknown[] }> => {
-    const sessions = await synAPI.listAllSessions()
+    // Filter to syn-code harness sessions only at the DB level so Syn Brain
+    // indexed sessions never leak into the Syn Code UI session list.
+    const sessions = await synAPI.listAllSessions({ harness: 'syn-code' })
     const config = await synAPI.getConfig()
     return { config, sessions: Array.isArray(sessions) ? sessions : [] }
   },
@@ -282,8 +285,24 @@ const electronBridge: Record<string, unknown> = {
   // Brain Vault APIs
   brainList: synAPI.brainList,
   brainRead: synAPI.brainRead,
-  brainDir: synAPI.brainDir,
-  brainVaultOpen: synAPI.brainVaultOpen
+
+  // Syn Code providers
+  synCodeProvidersGet: synAPI.synCodeProvidersGet,
+  synCodeProvidersSet: synAPI.synCodeProvidersSet,
+  synCodeProviderSet: synAPI.synCodeProviderSet,
+  synCodeProviderDelete: synAPI.synCodeProviderDelete,
+
+  // Syn Code models
+  synCodeModelsFetch: synAPI.synCodeModelsFetch,
+  synCodeModelToggle: synAPI.synCodeModelToggle,
+
+  // Syn Code projects
+  synCodeProjectsGet: synAPI.synCodeProjectsGet,
+  synCodeProjectsSet: synAPI.synCodeProjectsSet,
+  synCodeProjectDelete: synAPI.synCodeProjectDelete,
+
+  // File dialogs
+  openFolderDialog: synAPI.openFolderDialog
 }
 
 try {

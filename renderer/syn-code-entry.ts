@@ -9,13 +9,14 @@ import { mountSynCodeApp } from './syn-code-app'
 interface ElectronBridge {
   windowID: string
   bootstrap: unknown
-  storageSnapshot: Promise<{ config: unknown; sessions: unknown }>
+  storageSnapshot: () => Promise<{ config: unknown; sessions: unknown }>
   getPathForFile(file: File): string
   showWindow(): Promise<unknown>
   minimizeWindow(): Promise<unknown>
   maximizeWindow(): Promise<unknown>
   closeWindow(): Promise<unknown>
   openExternal(url: string): Promise<unknown>
+  openFolderDialog?: () => Promise<unknown>
 
   // Syn Code agent/harness service
   synCodeServerStart?: () => Promise<unknown>
@@ -27,7 +28,7 @@ interface ElectronBridge {
   // Sessions
   listAllSessions?: () => Promise<unknown>
   readSession?: (sessionId: string) => Promise<unknown>
-  createSession?: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; initialMessages?: unknown[] }) => Promise<unknown>
+  createSession?: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; projectId?: string; initialMessages?: unknown[] }) => Promise<unknown>
   deleteSession?: (sessionId: string) => Promise<unknown>
   searchSessions?: (query: string, options: Record<string, unknown>) => Promise<unknown>
   getContext?: (sessionId: string, messageIndex: number, before: number, after: number) => Promise<unknown>
@@ -66,7 +67,19 @@ interface ElectronBridge {
   brainRuminate?: (sessionId: string) => Promise<unknown>
   brainPlan?: (sessionId: string) => Promise<unknown>
   brainReview?: (sessionId: string) => Promise<unknown>
-  brainVaultOpen?: () => Promise<unknown>
+
+  // Providers / Models / Projects
+  synCodeProvidersGet?: () => Promise<unknown>
+  synCodeProvidersSet?: (providers: unknown[]) => Promise<unknown>
+  synCodeProviderSet?: (provider: unknown) => Promise<unknown>
+  synCodeProviderDelete?: (providerId: string) => Promise<unknown>
+
+  synCodeModelsFetch?: (providerId: string) => Promise<unknown>
+  synCodeModelToggle?: (params: { modelId: string; active: boolean }) => Promise<unknown>
+
+  synCodeProjectsGet?: () => Promise<unknown>
+  synCodeProjectsSet?: (project: unknown) => Promise<unknown>
+  synCodeProjectDelete?: (projectId: string) => Promise<unknown>
 }
 
 let root: HTMLElement | null = null
@@ -83,22 +96,23 @@ function buildElectronShim (): ElectronBridge | undefined {
   return {
     windowID: 'syn-main',
     bootstrap: { firstLaunchPending: false, packaged: true },
-    storageSnapshot: (async () => {
+    storageSnapshot: async () => {
       try {
-        const sessions: unknown[] = synAPI.listAllSessions ? await synAPI.listAllSessions() : []
+        const sessions: unknown[] = synAPI.listAllSessions ? await synAPI.listAllSessions({ harness: 'syn-code' }) : []
         const config: unknown = synAPI.getConfig ? await synAPI.getConfig() : {}
         return { config, sessions }
       } catch (e) {
         console.error('[syn-code] storageSnapshot failed:', e)
         return { config: {}, sessions: [] }
       }
-    })(),
+    },
     getPathForFile: () => '',
     showWindow: synAPI.synWindow ? synAPI.synWindow.show : () => Promise.resolve(),
     minimizeWindow: synAPI.synWindow ? synAPI.synWindow.minimize : () => Promise.resolve(),
     maximizeWindow: synAPI.synWindow ? synAPI.synWindow.maximize : () => Promise.resolve(),
     closeWindow: synAPI.synWindow ? synAPI.synWindow.close : () => Promise.resolve(),
     openExternal: (_url: string) => synAPI.synWindow ? synAPI.synWindow.show() : Promise.resolve(),
+    openFolderDialog: synAPI.openFolderDialog,
 
     // Syn Code agent/harness service
     synCodeServerStart: synAPI.synCodeServerStart,
@@ -149,7 +163,17 @@ function buildElectronShim (): ElectronBridge | undefined {
     brainRuminate: synAPI.brainRuminate,
     brainPlan: synAPI.brainPlan,
     brainReview: synAPI.brainReview,
-    brainVaultOpen: synAPI.brainVaultOpen
+
+    // Providers / Models / Projects
+    synCodeProvidersGet: synAPI.synCodeProvidersGet,
+    synCodeProvidersSet: synAPI.synCodeProvidersSet,
+    synCodeProviderSet: synAPI.synCodeProviderSet,
+    synCodeProviderDelete: synAPI.synCodeProviderDelete,
+    synCodeModelsFetch: synAPI.synCodeModelsFetch,
+    synCodeModelToggle: synAPI.synCodeModelToggle,
+    synCodeProjectsGet: synAPI.synCodeProjectsGet,
+    synCodeProjectsSet: synAPI.synCodeProjectsSet,
+    synCodeProjectDelete: synAPI.synCodeProjectDelete
   }
 }
 

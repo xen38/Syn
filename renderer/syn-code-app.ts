@@ -7,13 +7,14 @@ type Theme = 'obsidian' | 'aether' | 'lumina'
 interface ElectronBridge {
   windowID: string
   bootstrap: unknown
-  storageSnapshot: Promise<{ config: unknown; sessions: unknown[] }>
+  storageSnapshot: () => Promise<{ config: unknown; sessions: unknown[] }>
   getPathForFile(file: File): string
   showWindow(): Promise<unknown>
   minimizeWindow(): Promise<unknown>
   maximizeWindow(): Promise<unknown>
   closeWindow(): Promise<unknown>
   openExternal(url: string): Promise<unknown>
+  openFolderDialog?: () => Promise<unknown>
 
   synCodeServerStart?: () => Promise<unknown>
   synCodeServerStop?: () => Promise<unknown>
@@ -23,7 +24,7 @@ interface ElectronBridge {
 
   listAllSessions?: () => Promise<unknown>
   readSession?: (sessionId: string) => Promise<unknown>
-  createSession?: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; initialMessages?: unknown[] }) => Promise<unknown>
+  createSession?: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; projectId?: string; initialMessages?: unknown[] }) => Promise<unknown>
   deleteSession?: (sessionId: string) => Promise<unknown>
   searchSessions?: (query: string, options: Record<string, unknown>) => Promise<unknown>
   getContext?: (sessionId: string, messageIndex: number, before: number, after: number) => Promise<unknown>
@@ -55,7 +56,6 @@ interface ElectronBridge {
   brainRuminate?: (sessionId: string) => Promise<unknown>
   brainPlan?: (sessionId: string) => Promise<unknown>
   brainReview?: (sessionId: string) => Promise<unknown>
-  brainVaultOpen?: () => Promise<unknown>
   brainList?: () => Promise<unknown>
   brainRead?: (relativePath: string) => Promise<{ ok?: boolean; path?: string; content?: string; error?: string }>
   brainDir?: () => Promise<{ path?: string }>
@@ -67,6 +67,18 @@ interface ElectronBridge {
 
   synCodeWindowShow?: () => Promise<unknown>
   synCodeWindowFocus?: () => Promise<unknown>
+
+  synCodeProvidersGet?: () => Promise<unknown>
+  synCodeProvidersSet?: (providers: unknown[]) => Promise<unknown>
+  synCodeProviderSet?: (provider: unknown) => Promise<unknown>
+  synCodeProviderDelete?: (providerId: string) => Promise<unknown>
+
+  synCodeModelsFetch?: (providerId: string) => Promise<unknown>
+  synCodeModelToggle?: (params: { modelId: string; active: boolean }) => Promise<unknown>
+
+  synCodeProjectsGet?: () => Promise<unknown>
+  synCodeProjectsSet?: (project: unknown) => Promise<unknown>
+  synCodeProjectDelete?: (projectId: string) => Promise<unknown>
 }
 
 function electronBridge (): ElectronBridge | undefined {
@@ -303,6 +315,7 @@ function appendChild (parent: HTMLElement, child: any) {
 interface Session {
   id: string
   title: string
+  projectId?: string
   harness?: string
   source_path?: string
   file_path?: string
@@ -312,6 +325,7 @@ interface Session {
   messages?: any[]
   branch?: string
   model?: string
+  provider?: string
   tokens?: string
   time?: string
 }
@@ -322,6 +336,46 @@ interface HarnessTool {
   desc: string
   calls: number
   enabled: boolean
+}
+
+interface SynCodeProvider {
+  id: string
+  name: string
+  type: string
+  apiKey: string
+  baseUrl?: string
+  active: boolean
+  autoFetch: boolean
+  models: SynCodeModel[]
+}
+
+interface SynCodeModel {
+  id: string
+  provider: string
+  name: string
+  active: boolean
+  ctx?: string
+  effortLevels?: string[]
+  // Enriched model metadata from models.dev (https://models.opencode.ai)
+  providerName?: string
+  description?: string
+  family?: string
+  reasoning?: boolean
+  toolCall?: boolean
+  temperature?: boolean
+  knowledge?: string
+  releaseDate?: string
+  openWeights?: boolean
+  modalities?: { input?: string[]; output?: string[] }
+  limitOutput?: number
+}
+
+interface SynCodeProject {
+  id: string
+  name: string
+  path?: string
+  repoUrl?: string
+  createdAt?: string
 }
 
 interface HarnessStore {
@@ -338,6 +392,12 @@ interface HarnessStore {
   ctxMax: Signal<number>
   ctxSegments: Signal<{ system: number; vault: number; tools: number; chat: number }>
   ctxSettings: Signal<{ autoCompact: boolean; pinVault: boolean }>
+  providers: Signal<SynCodeProvider[]>
+  models: Signal<SynCodeModel[]>
+  projects: Signal<SynCodeProject[]>
+  providersConfigVisible: Signal<boolean>
+  projectConfigVisible: Signal<boolean>
+  selectedProviderId: Signal<string | null>
 }
 
 function createHarnessStore (): HarnessStore {
@@ -354,32 +414,32 @@ function createHarnessStore (): HarnessStore {
     tools: createSignal<HarnessTool[]>([...TOOLS]),
     ctxMax: createSignal(200),
     ctxSegments: createSignal({ system: 16, vault: 24, tools: 12, chat: 16.4 }),
-    ctxSettings: createSignal<{ autoCompact: boolean; pinVault: boolean }>({ autoCompact: true, pinVault: true })
+    ctxSettings: createSignal<{ autoCompact: boolean; pinVault: boolean }>({ autoCompact: true, pinVault: true }),
+    providers: createSignal<SynCodeProvider[]>([]),
+    models: createSignal<SynCodeModel[]>([]),
+    projects: createSignal<SynCodeProject[]>([]),
+    providersConfigVisible: createSignal(false),
+    projectConfigVisible: createSignal(false),
+    selectedProviderId: createSignal<string | null>(null)
   }
 }
 
-const PROVIDERS = [
-  { id: 'all', name: 'All Providers', badge: 'ALL', color: '#10B981' },
-  { id: 'anthropic', name: 'Anthropic', badge: 'ANT', color: '#F97316' },
-  { id: 'openai', name: 'OpenAI', badge: 'OAI', color: '#38BDF8' },
-  { id: 'google', name: 'Google DeepMind', badge: 'GEM', color: '#6366F1' },
-  { id: 'deepseek', name: 'DeepSeek', badge: 'DSK', color: '#06B6D4' },
-  { id: 'ollama', name: 'Ollama Local', badge: 'LOC', color: '#A855F7' },
-  { id: 'mistral', name: 'Mistral AI', badge: 'MST', color: '#F59E0B' },
-  { id: 'openrouter', name: 'OpenRouter', badge: 'OPR', color: '#EC4899' }
-]
+// Default provider types with branding (badge, color) used when rendering provider buttons.
+// Actual provider instances come from Syn config (synCodeProviders).
+const DEFAULT_PROVIDER_STYLES: Record<string, { badge: string; color: string }> = {
+  anthropic: { badge: 'ANT', color: '#F97316' },
+  openai: { badge: 'OAI', color: '#38BDF8' },
+  google: { badge: 'GEM', color: '#6366F1' },
+  deepseek: { badge: 'DSK', color: '#06B6D4' },
+  ollama: { badge: 'LOC', color: '#A855F7' },
+  mistral: { badge: 'MST', color: '#F59E0B' },
+  openrouter: { badge: 'OPR', color: '#EC4899' },
+  nvidia: { badge: 'NVD', color: '#76B900' }
+}
 
-const MODELS = [
-  { id: 'claude-3-7-sonnet', provider: 'anthropic', ctx: '200k', tag: 'Recommended' },
-  { id: 'claude-3-7-opus', provider: 'anthropic', ctx: '200k', tag: 'Deep' },
-  { id: 'gpt-4.5', provider: 'openai', ctx: '128k', tag: 'Flagship' },
-  { id: 'o3-mini-high', provider: 'openai', ctx: '200k', tag: 'Reasoning' },
-  { id: 'gemini-2.5-pro', provider: 'google', ctx: '1M', tag: 'Long Ctx' },
-  { id: 'gemini-2.5-flash', provider: 'google', ctx: '1M', tag: 'Fast' },
-  { id: 'deepseek-r1', provider: 'deepseek', ctx: '128k', tag: 'CoT' },
-  { id: 'qwen-2.5-coder-32b', provider: 'ollama', ctx: '32k', tag: 'Local GPU' },
-  { id: 'codestral-latest', provider: 'mistral', ctx: '64k', tag: 'FIM' }
-]
+function providerStyleFor (type: string): { badge: string; color: string } {
+  return DEFAULT_PROVIDER_STYLES[type] || { badge: type.toUpperCase().slice(0, 3), color: '#94A3B8' }
+}
 
 const TOOLS: HarnessTool[] = [
   { id: 't-fs', name: 'File System', desc: 'Read, patch & AST search', calls: 18, enabled: true },
@@ -407,6 +467,9 @@ interface HarnessConfig {
   ctxMax?: number
   ctxSettings?: { autoCompact: boolean; pinVault: boolean }
   tools?: Record<string, boolean>
+  synCodeProviders?: SynCodeProvider[]
+  synCodeModels?: SynCodeModel[]
+  synCodeProjects?: SynCodeProject[]
 }
 
 async function loadHarnessConfig (store: HarnessStore): Promise<void> {
@@ -423,6 +486,9 @@ async function loadHarnessConfig (store: HarnessStore): Promise<void> {
     const [, setCtxMax] = store.ctxMax
     const [, setCtxSettings] = store.ctxSettings
     const [, setTools] = store.tools
+    const [, setProviders] = store.providers
+    const [, setModels] = store.models
+    const [, setProjects] = store.projects
 
     if (config.theme && (config.theme === 'obsidian' || config.theme === 'aether' || config.theme === 'lumina')) {
       setTheme(config.theme)
@@ -438,6 +504,9 @@ async function loadHarnessConfig (store: HarnessStore): Promise<void> {
     if (config.tools) {
       setTools(t => t.map(t2 => ({ ...t2, enabled: config.tools![t2.id] !== undefined ? config.tools![t2.id] : t2.enabled })))
     }
+    if (Array.isArray(config.synCodeProviders)) setProviders(config.synCodeProviders as SynCodeProvider[])
+    if (Array.isArray(config.synCodeModels)) setModels(config.synCodeModels as SynCodeModel[])
+    if (Array.isArray(config.synCodeProjects)) setProjects(config.synCodeProjects as SynCodeProject[])
   } catch {
     // best-effort load; defaults apply on failure
   }
@@ -615,24 +684,6 @@ function TopBar (props: { store: HarnessStore }) {
             'stroke-width': '2',
             viewBox: '0 0 24 24'
           }, h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z' }), h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round',           d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }))),
-          h('button', {
-            class: 'syn-harness-brain-vault-btn',
-            id: 'syn-harness-brain-vault-btn',
-            title: 'Open Brain Vault window',
-            'aria-label': 'Open Brain Vault',
-            onClick: async () => {
-              try {
-                if (electron && electron.brainVaultOpen) {
-                  await electron.brainVaultOpen()
-                  showToast('Brain Vault window opened')
-                } else {
-                  showToast('Brain Vault not available')
-                }
-              } catch (e) {
-                showToast('Failed to open Brain Vault')
-              }
-            }
-          }, 'Open Brain Vault')
         )
       )))
 
@@ -648,11 +699,12 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
   const [sessions, setSessions] = props.store.sessions
   const [activeId, setActiveId] = props.store.activeSessionId
   const [searchQuery, setSearchQuery] = props.store.searchQuery
+  const [projects] = props.store.projects
+  const [, setProjectConfigVisible] = props.store.projectConfigVisible
   const electron = electronBridge()
 
   const el = h('aside', { class: 'syn-harness-left-rail' },
     h('div', { class: 'syn-harness-rail-header' },
-      h('span', { class: 'syn-harness-rail-title' }, 'Sessions'),
       h('input', {
         id: 'syn-harness-session-search',
         type: 'text',
@@ -661,9 +713,49 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
         onInput: (e: Event) => setSearchQuery(((e.target as HTMLInputElement).value))
       }),
       h('button', {
+        class: 'syn-harness-new-project-btn',
+        id: 'syn-harness-new-project-btn',
+        title: 'New Project',
+        'aria-label': 'New Project',
+        onClick: () => {
+          setProjectConfigVisible(true)
+          const overlay = document.getElementById('syn-harness-projects-config-overlay')
+          if (overlay) {
+            overlay.classList.add('syn-harness-projects-config-visible')
+          }
+          showToast('Project Config opened')
+        }
+      }, h('span', { class: 'syn-harness-new-project-icon' }, '🗀'), h('span', { class: 'syn-harness-new-project-label' }, 'New Project')),
+      h('button', {
         class: 'syn-harness-new-session-btn',
         title: 'New session',
         onClick: async () => {
+          const projList = projects()
+          let selectedProjectId: string | undefined = undefined
+          if (projList.length > 0) {
+            // Show project selector overlay
+            const overlay = document.createElement('div')
+            overlay.className = 'syn-harness-project-selector-overlay'
+            overlay.innerHTML = ''
+            const panel = h('div', { class: 'syn-harness-project-selector-panel' },
+              h('span', { class: 'syn-harness-project-selector-title' }, 'Select Project'),
+              h('div', { class: 'syn-harness-project-selector-list' },
+                h('div', { class: 'syn-harness-project-selector-item', onClick: () => { selectedProjectId = undefined; overlay.remove() } }, 'No project (standalone session)'),
+                ...projList.map(p => h('div', { class: 'syn-harness-project-selector-item', onClick: () => { selectedProjectId = p.id; overlay.remove() } },
+                  h('span', { class: 'syn-harness-project-selector-icon' }, '🗀'),
+                  h('span', { class: 'syn-harness-project-selector-name' }, p.name)
+                ))
+              )
+            )
+            overlay.appendChild(panel as unknown as Node)
+            document.body.appendChild(overlay)
+            // Wait for selection (overlay removed by click handler)
+            await new Promise<void>(resolve => {
+              const check = setInterval(() => {
+                if (!document.body.contains(overlay)) { clearInterval(check); resolve() }
+              }, 50)
+            })
+          }
           try {
             if (electron && electron.createSession) {
               const sessionId = 'syn-' + crypto.randomUUID()
@@ -674,8 +766,9 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
                 harness: 'syn-code',
                 sourcePath: '',
                 filePath: '',
+                projectId: selectedProjectId,
                 initialMessages: []
-              }) as { session_id: string }
+              }) as { session_id: string; project_id?: string | null }
               await loadSessions()
               setActiveId(created.session_id)
             } else {
@@ -697,12 +790,13 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
   async function loadSessions () {
     if (!electron) return
     try {
-      const snapshot = await electron.storageSnapshot
+      const snapshot = await electron.storageSnapshot()
       const list = (snapshot && snapshot.sessions) || []
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mapped = (list as any[]).map((s: any, i: number) => ({
         id: String(s.id ?? s.session_id ?? 'session-' + i),
         title: String(s.title ?? 'Session ' + (i + 1)),
+        projectId: s.project_id ?? s.projectId ?? undefined,
         branch: s.branch ?? 'main',
         model: s.model ?? 'claude-3-7-sonnet',
         tokens: s.tokens ?? '0k',
@@ -714,9 +808,14 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
         indexed_at: s.indexed_at,
         messages: s.messages
       }))
-      setSessions(mapped)
-      if (mapped.length > 0 && !activeId()) {
-        setActiveId(mapped[0].id)
+      // Syn Code UI only shows syn-code harness sessions (not Syn Brain indexed sessions)
+      // Use strict equality and coerce to string to avoid undefined/null passing through
+      const synCodeSessions = mapped.filter((s: any) => String(s.harness) === 'syn-code')
+      setSessions(synCodeSessions)
+      if (synCodeSessions.length > 0 && !activeId()) {
+        setActiveId(synCodeSessions[0].id)
+      } else if (synCodeSessions.length === 0) {
+        setActiveId(null)
       }
     } catch (e) {
       console.error('Failed to load sessions:', e)
@@ -748,10 +847,33 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
   createTrackedEffect(() => {
     const list = sessions()
     const q = searchQuery().toLowerCase()
+    const projList = projects()
+    const projMap = new Map(projList.map(p => [p.id, p]))
+
+    // Filter sessions by search query
     const filtered = q ? list.filter(s => s.title.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)) : list
+
+    // Group sessions by projectId
+    const ungrouped: typeof list = []
+    const byProject = new Map<string, typeof list>()
+    for (const s of filtered) {
+      if (s.projectId) {
+        const arr = byProject.get(s.projectId) || []
+        arr.push(s)
+        byProject.set(s.projectId, arr)
+      } else {
+        ungrouped.push(s)
+      }
+    }
+
     listEl.innerHTML = ''
-    if (filtered.length > 0) {
-      for (const s of filtered) {
+
+    // Render ungrouped sessions first (flat list)
+    if (ungrouped.length > 0) {
+      listEl.appendChild(h('div', { class: 'syn-harness-session-list-section' },
+        h('span', { class: 'syn-harness-session-list-section-title' }, 'Sessions')
+      ))
+      for (const s of ungrouped) {
         const isActive = activeId() === s.id
         listEl.appendChild(SessionCard({
           store: props.store,
@@ -766,7 +888,37 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
           onDelete: deleteSession
         }))
       }
-    } else {
+    }
+
+    // Render project groups with nested sessions
+    for (const [projId, projSessions] of byProject) {
+      const proj = projMap.get(projId)
+      const projName = proj ? proj.name : 'Project'
+      listEl.appendChild(h('div', { class: 'syn-harness-project-group' },
+        h('div', { class: 'syn-harness-project-group-header', onClick: () => {} },
+          h('span', { class: 'syn-harness-project-group-icon' }, '🗀'),
+          h('span', { class: 'syn-harness-project-group-name' }, projName),
+          h('span', { class: 'syn-harness-project-group-count' }, projSessions.length)
+        ),
+        ...projSessions.map(s => {
+          const isActive = activeId() === s.id
+          return SessionCard({
+            store: props.store,
+            id: s.id,
+            title: s.title,
+            branch: s.branch ?? 'main',
+            model: s.model ?? 'claude-3-7-sonnet',
+            tokens: s.tokens ?? '0k',
+            time: s.time ?? 'just now',
+            active: isActive,
+            onSelect: selectSession,
+            onDelete: deleteSession
+          })
+        })
+      ))
+    }
+
+    if (filtered.length === 0) {
       listEl.appendChild(h('div', { class: 'syn-harness-session-empty' }, 'No sessions'))
     }
   })
@@ -901,9 +1053,21 @@ function AgentCenterStage (props: { store: HarnessStore }) {
   const [sessions, setSessions] = props.store.sessions
   const [trustLevel] = props.store.trustLevel
   const [effortLevel] = props.store.effortLevel
-  const [activeModel] = props.store.activeModel
+  const [activeModel, setActiveModel] = props.store.activeModel
+  const [activeProvider, setActiveProvider] = props.store.activeProvider
+  const [providers] = props.store.providers
+  const [models] = props.store.models
   const [theme] = props.store.theme
   const electron = electronBridge()
+
+  // Resolve provider logo for the active model
+  function activeModelLogoUrl (): string | null {
+    const m = models().find(md => md.id === activeModel())
+    if (!m) return null
+    const prov = providers().find(p => p.id === m.provider)
+    if (!prov) return null
+    return 'https://models.dev/logos/' + prov.type + '.svg'
+  }
 
   const el = h('section', { class: 'syn-harness-center-stage' },
     h('div', { class: 'syn-harness-agent-stage-box' },
@@ -913,6 +1077,7 @@ function AgentCenterStage (props: { store: HarnessStore }) {
           h('span', { class: 'syn-harness-stage-branch-pill', id: 'syn-harness-stage-branch-pill' }, '—')
         ),
         h('div', { class: 'syn-harness-stage-right' },
+          h('img', { class: 'syn-harness-stage-model-logo', id: 'syn-harness-stage-model-logo', src: activeModelLogoUrl() || '', alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
           h('span', { class: 'syn-harness-stage-active-model', id: 'syn-harness-stage-active-model' }, activeModel()),
           h('span', { class: 'syn-harness-stage-dot' }, '/'),
           h('span', { class: 'syn-harness-stage-trust-badge', id: 'syn-harness-stage-trust-badge' }, 'Trust: ' + trustLevel())
@@ -939,6 +1104,8 @@ function AgentCenterStage (props: { store: HarnessStore }) {
       if (branchEl) branchEl.textContent = 'git:' + (sess.branch ?? 'main')
       const modelEl = document.getElementById('syn-harness-stage-active-model')
       if (modelEl) modelEl.textContent = sess.model ?? 'claude-3-7-sonnet'
+      setActiveModel(sess.model ?? 'claude-3-7-sonnet')
+      setActiveProvider(sess.provider ?? 'all')
       const trustEl = document.getElementById('syn-harness-stage-trust-badge')
       if (trustEl) trustEl.textContent = 'Trust: ' + trustLevel()
       renderAgentStream(sess, scrollEl, theme())
@@ -961,6 +1128,20 @@ function AgentCenterStage (props: { store: HarnessStore }) {
     if (m) m.textContent = activeModel()
   })
 
+  // Reactive effect: update provider logo when active model changes
+  createTrackedEffect(() => {
+    activeModel()
+    models()
+    providers()
+    const logoEl = document.getElementById('syn-harness-stage-model-logo') as HTMLImageElement | null
+    if (logoEl) {
+      const url = activeModelLogoUrl()
+      logoEl.src = url || ''
+      if (!url) logoEl.style.display = 'none'
+      else logoEl.style.display = ''
+    }
+  })
+
   return el
 }
 
@@ -970,6 +1151,9 @@ function ChatInputSection (props: { store: HarnessStore }) {
   const [trustLevel] = props.store.trustLevel
   const [effortLevel] = props.store.effortLevel
   const [theme] = props.store.theme
+  const [activeProvider, setActiveProvider] = props.store.activeProvider
+  const [activeModel, setActiveModel] = props.store.activeModel
+  const [tools] = props.store.tools
   const electron = electronBridge()
 
   function appendAgentMessage (msg: { role: string; content: string }) {
@@ -977,6 +1161,7 @@ function ChatInputSection (props: { store: HarnessStore }) {
     if (!sess) return
     if (!sess.messages) sess.messages = []
     sess.messages.push(msg)
+    setSessions([...sessions()])
     const scrollEl = document.getElementById('syn-harness-agent-stream-scroll')
     if (scrollEl) renderAgentStream(sess, scrollEl, theme())
   }
@@ -995,6 +1180,8 @@ function ChatInputSection (props: { store: HarnessStore }) {
       if (branchEl) branchEl.textContent = 'git:' + (sess.branch ?? 'main')
       const modelEl = document.getElementById('syn-harness-stage-active-model')
       if (modelEl) modelEl.textContent = sess.model ?? 'claude-3-7-sonnet'
+      setActiveModel(sess.model ?? 'claude-3-7-sonnet')
+      setActiveProvider(sess.provider ?? 'all')
       const trustEl = document.getElementById('syn-harness-stage-trust-badge')
       if (trustEl) trustEl.textContent = 'Trust: ' + trustLevel()
       const scrollEl = document.getElementById('syn-harness-agent-stream-scroll')
@@ -1029,10 +1216,10 @@ function ChatInputSection (props: { store: HarnessStore }) {
       }
 
       try {
-        const res = await electron.synCodeInvokeHttp('/chat', { message: text, sessionId: sid })
+        const enabledToolIds = tools().filter(t => t.enabled).map(t => t.id)
+        const res = await electron.synCodeInvokeHttp('/chat', { message: text, sessionId: sid, activeProvider: activeProvider(), activeModel: activeModel(), tools: enabledToolIds })
         const agentText = (res as { response?: string; message?: string; content?: string }).response || (res as { response?: string; message?: string; content?: string }).message || (res as { response?: string; message?: string; content?: string }).content || JSON.stringify(res)
         appendAgentMessage({ role: 'agent', content: agentText })
-        loadSession(sid).catch(() => {})
       } catch (e) {
         appendAgentMessage({ role: 'agent', content: 'Error: ' + (e instanceof Error ? e.message : String(e)) })
         showToast('Chat failed', 'error')
@@ -1331,14 +1518,53 @@ function BottomDeck (props: { store: HarnessStore }) {
 function ModelsLeftPanel (props: { store: HarnessStore }) {
   const [activeModel, setActiveModel] = props.store.activeModel
   const [activeProvider, setActiveProvider] = props.store.activeProvider
+  const [providers] = props.store.providers
+  const [models] = props.store.models
+  const electron = electronBridge()
+
+  // Reactive effect: update context window when active model changes
+  const [ctxMax, setCtxMax] = props.store.ctxMax
+  const [ctxSegments, setCtxSegments] = props.store.ctxSegments
+  createTrackedEffect(() => {
+    const m = models().find(md => md.id === activeModel())
+    if (m) applyModelCtx(m)
+  })
 
   const el = h('div', { class: 'syn-harness-models-panel' },
     h('div', { class: 'syn-harness-provider-selector' },
       h('span', { class: 'syn-harness-provider-label' }, 'Provider'),
+      h('button', {
+        class: 'syn-harness-providers-gear-btn',
+        id: 'syn-harness-providers-gear-btn',
+        title: 'Providers Config',
+        'aria-label': 'Providers Config',
+        onClick: () => {
+          try {
+            const overlay = document.getElementById('syn-harness-providers-config-overlay')
+            if (overlay) {
+              overlay.classList.add('syn-harness-providers-config-visible')
+              overlay.focus()
+            }
+            showToast('Providers Config opened')
+          } catch (e) {
+            showToast('Failed to open Providers Config', 'error')
+          }
+        }
+      }, h('svg', {
+        class: 'syn-harness-settings-icon',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2',
+        viewBox: '0 0 24 24'
+      }, h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z' }), h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }))),
       h('div', { class: 'syn-harness-provider-grid', id: 'syn-harness-provider-grid' })
     ),
     h('div', { class: 'syn-harness-model-list-box', id: 'syn-harness-model-list-box' })
   )
+
+  function providerBadgeColor (type: string): { badge: string; color: string } {
+    return DEFAULT_PROVIDER_STYLES[type] || { badge: type.toUpperCase().slice(0, 3), color: '#94A3B8' }
+  }
 
   function renderProviders () {
     const grid = document.getElementById('syn-harness-provider-grid')
@@ -1349,15 +1575,22 @@ function ModelsLeftPanel (props: { store: HarnessStore }) {
     const isAether = t === 'aether'
 
     grid.innerHTML = ''
-    for (const p of PROVIDERS) {
+    const provList = providers()
+    if (provList.length === 0) {
+      grid.appendChild(h('div', { class: 'syn-harness-provider-empty' }, 'No providers registered — open Providers Config to add one'))
+      return
+    }
+    for (const p of provList) {
+      if (!p.active) continue
+      const style = providerBadgeColor(p.type)
       const sel = activeProvider() === p.id
       let dotStyle = ''
       if (isLumina) {
-        dotStyle = sel ? 'background:' + p.color + '; box-shadow: 0 0 8px ' + p.color + ';' : 'background:transparent; border: 1px solid #CBD2DF;'
+        dotStyle = sel ? 'background:' + style.color + '; box-shadow: 0 0 8px ' + style.color + ';' : 'background:transparent; border: 1px solid #CBD2DF;'
       } else if (isAether) {
-        dotStyle = sel ? 'background:' + p.color + '; box-shadow: 0 0 8px ' + p.color + ';' : 'background:transparent; border: 1px solid #3E4452;'
+        dotStyle = sel ? 'background:' + style.color + '; box-shadow: 0 0 8px ' + style.color + ';' : 'background:transparent; border: 1px solid #3E4452;'
       } else {
-        dotStyle = sel ? 'background:' + p.color + '; box-shadow: 0 0 8px ' + p.color + ';' : 'background:transparent; border: 1px solid #2C3344;'
+        dotStyle = sel ? 'background:' + style.color + '; box-shadow: 0 0 8px ' + style.color + ';' : 'background:transparent; border: 1px solid #2C3344;'
       }
       grid.appendChild(h('button', {
         class: 'syn-harness-provider-btn' + (sel ? ' syn-harness-provider-active' : ''),
@@ -1371,7 +1604,7 @@ function ModelsLeftPanel (props: { store: HarnessStore }) {
         }
       },
       h('span', { class: 'syn-harness-provider-dot', style: dotStyle }),
-      h('span', { class: 'syn-harness-provider-badge' }, p.badge)
+      h('span', { class: 'syn-harness-provider-badge' }, style.badge)
       ))
     }
   }
@@ -1386,8 +1619,15 @@ function ModelsLeftPanel (props: { store: HarnessStore }) {
     const prov = activeProvider()
 
     box.innerHTML = ''
-    for (const m of MODELS) {
-      if (prov !== 'all' && m.provider !== prov) continue
+    const modelList = models().filter(m => {
+      if (prov !== 'all' && m.provider !== prov) return false
+      return m.active !== false
+    })
+    if (modelList.length === 0) {
+      box.appendChild(h('div', { class: 'syn-harness-model-empty' }, 'No active models for this provider'))
+      return
+    }
+    for (const m of modelList) {
       const sel = m.id === activeModel()
       let rowStyle = ''
       if (isLumina) {
@@ -1402,18 +1642,533 @@ function ModelsLeftPanel (props: { store: HarnessStore }) {
         style: rowStyle,
         onClick: async () => {
           setActiveModel(m.id)
+          setActiveProvider(m.provider)
           renderModels()
-          await saveHarnessConfig(props.store, { activeModel: m.id })
+          applyModelCtx(m)
+          await saveHarnessConfig(props.store, { activeModel: m.id, activeProvider: m.provider })
           showToast('Switched active model → ' + m.id)
         }
       },
       h('span', { class: 'syn-harness-model-name', title: m.id }, m.id),
-      h('span', { class: 'syn-harness-model-ctx' }, m.ctx)
+      h('span', { class: 'syn-harness-model-ctx' }, m.ctx || '')
       ))
     }
   }
 
+  function applyModelCtx (m: SynCodeModel) {
+    const ctxStr = m.ctx || ''
+    const match = ctxStr.match(/(\d+)k/i)
+    if (match) {
+      const maxVal = Number(match[1])
+      const [, setCtxMax] = props.store.ctxMax
+      const [, setCtxSegments] = props.store.ctxSegments
+      setCtxMax(maxVal)
+      const other = 16 + 24 + 12 // system + vault + tools
+      const chatVal = Math.max(1, maxVal - other)
+      setCtxSegments({ system: 16, vault: 24, tools: 12, chat: chatVal })
+    }
+  }
+
   createTrackedEffect(() => { renderProviders(); renderModels() })
+
+  return el
+}
+
+function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
+  const [providers, setProviders] = props.store.providers
+  const [models, setModels] = props.store.models
+  const [selectedProviderId, setSelectedProviderId] = props.store.selectedProviderId
+  const electron = electronBridge()
+
+  const el = h('div', { class: 'syn-harness-providers-config-panel' },
+    h('div', { class: 'syn-harness-providers-config-header' },
+      h('span', { class: 'syn-harness-providers-config-title' }, 'Providers Config — Syn Agent'),
+      h('button', {
+        class: 'syn-harness-providers-config-close',
+        id: 'syn-harness-providers-config-close',
+        onClick: () => {
+          const overlay = document.getElementById('syn-harness-providers-config-overlay')
+          if (overlay) overlay.classList.remove('syn-harness-providers-config-visible')
+        }
+      }, '×')
+    ),
+    h('div', { class: 'syn-harness-providers-config-body' },
+      h('div', { class: 'syn-harness-provider-type-buttons', id: 'syn-harness-provider-type-buttons' }),
+      h('div', { class: 'syn-harness-provider-config-detail', id: 'syn-harness-provider-config-detail' },
+        h('div', { class: 'syn-harness-provider-config-empty' }, 'Select a provider to configure')
+      )
+    )
+  )
+
+  const PROVIDER_TYPES = [
+    { id: 'anthropic', name: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1', auth: 'Bearer' },
+    { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', auth: 'Bearer' },
+    { id: 'google', name: 'Google', baseUrl: 'https://generativelanguage.googleapis.com/v1', auth: 'Key' },
+    { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', auth: 'Bearer' },
+    { id: 'ollama', name: 'Ollama (Local)', baseUrl: 'http://localhost:11434/v1', auth: 'Bearer' },
+    { id: 'mistral', name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', auth: 'Bearer' },
+    { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', auth: 'Bearer' },
+    { id: 'nvidia', name: 'NVIDIA NIM', baseUrl: 'https://integrate.api.nvidia.com/v1', auth: 'Bearer' },
+    { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', auth: 'Bearer' },
+    { id: 'togetherai', name: 'Together AI', baseUrl: 'https://api.together.xyz/v1', auth: 'Bearer' },
+    { id: 'xai', name: 'xAI', baseUrl: 'https://api.x.ai/v1', auth: 'Bearer' },
+    { id: 'cohere', name: 'Cohere', baseUrl: 'https://api.cohere.ai/v1', auth: 'Bearer' },
+    { id: 'deepinfra', name: 'DeepInfra', baseUrl: 'https://api.deepinfra.com/v1/openai', auth: 'Bearer' },
+    { id: 'azure', name: 'Azure OpenAI', baseUrl: '', auth: 'Bearer' },
+    { id: 'amazon-bedrock', name: 'Amazon Bedrock', baseUrl: '', auth: 'Bearer' },
+    { id: 'meta', name: 'Meta', baseUrl: 'https://api.meta.ai/v1', auth: 'Bearer' },
+    { id: 'fireworks', name: 'Fireworks AI', baseUrl: 'https://api.fireworks.ai/inference/v1', auth: 'Bearer' },
+    { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', baseUrl: '', auth: 'Bearer' },
+    { id: 'cerebras', name: 'Cerebras', baseUrl: 'https://api.cerebras.ai/v1', auth: 'Bearer' },
+    { id: 'moonshot', name: 'Moonshot', baseUrl: 'https://api.moonshot.ai/v1', auth: 'Bearer' },
+    { id: 'zai', name: 'ZAI', baseUrl: 'https://api.z.ai/api/paas/v4', auth: 'Bearer' },
+    { id: 'minimax', name: 'MiniMax', baseUrl: 'https://api.minimax.io/v1', auth: 'Bearer' },
+    { id: 'venice', name: 'Venice', baseUrl: 'https://api.venice.ai/api/v1', auth: 'Bearer' },
+    { id: 'digitalocean', name: 'DigitalOcean', baseUrl: 'https://inference.do-ai.run/v1', auth: 'Bearer' },
+    { id: 'baseten', name: 'Baseten', baseUrl: 'https://inference.baseten.co/v1', auth: 'Bearer' },
+    { id: 'vercel-ai-gateway', name: 'Vercel AI Gateway', baseUrl: 'https://ai-gateway.vercel.sh/v1', auth: 'Bearer' },
+    { id: 'alibaba', name: 'Alibaba', baseUrl: '', auth: 'Bearer' },
+    { id: 'assemblyai', name: 'AssemblyAI', baseUrl: '', auth: 'Bearer' },
+    { id: 'byteplus', name: 'BytePlus', baseUrl: '', auth: 'Bearer' },
+    { id: 'cartesia', name: 'Cartesia', baseUrl: '', auth: 'Bearer' },
+    { id: 'deepgram', name: 'Deepgram', baseUrl: '', auth: 'Bearer' },
+    { id: 'elevenlabs', name: 'ElevenLabs', baseUrl: '', auth: 'Bearer' },
+    { id: 'opencode', name: 'OpenCode', baseUrl: 'https://opencode.ai/inference/systemone/v1', auth: 'Bearer' },
+    { id: 'typesafe-ai', name: 'TypeSafe AI', baseUrl: 'https://api.typesafe.ai/v1', auth: 'Bearer' },
+    { id: 'volcengine', name: 'Volcengine', baseUrl: '', auth: 'Bearer' }
+  ]
+
+  function renderModalities (modalities: { input?: string[]; output?: string[] }): HTMLElement[] {
+    const elts: HTMLElement[] = []
+    const modIcon: Record<string, string> = {
+      text: 'T',
+      image: 'I',
+      audio: 'A',
+      video: 'V',
+      file: 'F'
+    }
+    const input = modalities.input || []
+    const output = modalities.output || []
+    if (input.length > 0) {
+      elts.push(h('span', { class: 'syn-harness-modality-badge syn-harness-modality-input', title: 'Input: ' + input.join(', ') }, input.map(mod => modIcon[mod] || mod.slice(0, 1).toUpperCase()).join('')))
+    }
+    if (output.length > 0) {
+      elts.push(h('span', { class: 'syn-harness-modality-badge syn-harness-modality-output', title: 'Output: ' + output.join(', ') }, output.map(mod => modIcon[mod] || mod.slice(0, 1).toUpperCase()).join('')))
+    }
+    return elts
+  }
+
+  function renderProviderTypeButtons () {
+    const container = document.getElementById('syn-harness-provider-type-buttons')
+    if (!container) return
+    container.innerHTML = ''
+    for (const pt of PROVIDER_TYPES) {
+      const already = providers().some(p => p.type === pt.id)
+      const sel = selectedProviderId() === pt.id
+      const logoUrl = 'https://models.dev/logos/' + pt.id + '.svg'
+      container.appendChild(h('button', {
+        class: 'syn-harness-provider-type-btn' + (sel ? ' syn-harness-provider-type-active' : '') + (already ? ' syn-harness-provider-type-registered' : ''),
+        title: pt.name,
+        onClick: () => {
+          setSelectedProviderId(pt.id)
+          renderProviderDetail(pt)
+        }
+      },
+        h('img', { class: 'syn-harness-provider-type-logo', src: logoUrl, alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
+        h('span', { class: 'syn-harness-provider-type-badge' }, pt.name)))
+    }
+  }
+
+  function renderProviderDetail (pt: { id: string; name: string; baseUrl: string; auth: string }) {
+    const detail = document.getElementById('syn-harness-provider-config-detail')
+    if (!detail) return
+    detail.innerHTML = ''
+
+    const existing = providers().find(p => p.id === pt.id || p.type === pt.id)
+    const isRegistered = !!existing
+
+    // Header: provider name + registered status + delete if registered
+    const logoUrl = 'https://models.dev/logos/' + pt.id + '.svg'
+    const header = h('div', { class: 'syn-harness-provider-detail-header' },
+      h('img', { class: 'syn-harness-provider-detail-logo', src: logoUrl, alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
+      h('span', { class: 'syn-harness-provider-detail-name' }, pt.name),
+      h('span', { class: 'syn-harness-provider-detail-status' }, isRegistered ? 'Registered' : 'Not registered')
+    )
+    detail.appendChild(header)
+
+    if (!isRegistered) {
+      // Show add form
+      const apiKeyInput = h('input', {
+        type: 'password',
+        class: 'syn-harness-provider-config-input',
+        placeholder: 'API Key',
+        id: 'syn-harness-provider-api-key'
+      })
+      const baseUrlInput = h('input', {
+        type: 'text',
+        class: 'syn-harness-provider-config-input',
+        placeholder: 'Base URL',
+        value: pt.baseUrl,
+        id: 'syn-harness-provider-base-url'
+      })
+      const addBtn = h('button', {
+        class: 'syn-harness-provider-config-add',
+        onClick: async () => {
+          const inputEl = document.getElementById('syn-harness-provider-api-key') as HTMLInputElement | null
+          const urlEl = document.getElementById('syn-harness-provider-base-url') as HTMLInputElement | null
+          const apiKey = (inputEl ? inputEl.value : '').trim()
+          if (!apiKey) { showToast('Enter an API key', 'warn'); return }
+          const provider: SynCodeProvider = {
+            id: 'syn-provider-' + pt.id + '-' + Date.now(),
+            name: pt.name,
+            type: pt.id,
+            apiKey,
+            baseUrl: (urlEl ? urlEl.value : pt.baseUrl).trim() || undefined,
+            active: true,
+            autoFetch: true,
+            models: []
+          }
+          try {
+            if (electron && electron.synCodeProviderSet) {
+              await electron.synCodeProviderSet(provider)
+              const all = await (electron.synCodeProvidersGet ? electron.synCodeProvidersGet() : providers())
+              setProviders(Array.isArray(all) ? all : providers())
+              setSelectedProviderId(pt.id)
+              renderProviderTypeButtons()
+              renderProviderDetail(pt)
+              showToast(pt.name + ' provider added')
+            }
+          } catch (e) {
+            showToast('Failed to add provider', 'error')
+          }
+        }
+      }, 'Add Provider')
+      detail.appendChild(h('div', { class: 'syn-harness-provider-config-form' },
+        h('div', { class: 'syn-harness-provider-config-row' }, apiKeyInput),
+        h('div', { class: 'syn-harness-provider-config-row' }, baseUrlInput),
+        h('div', { class: 'syn-harness-provider-config-row' }, addBtn)
+      ))
+      return
+    }
+
+    // Provider is registered — show config
+    const apiKeyInput = h('input', {
+      type: 'password',
+      class: 'syn-harness-provider-config-input',
+      placeholder: 'API Key',
+      value: existing.apiKey,
+      id: 'syn-harness-provider-api-key-edit'
+    })
+    const baseUrlInput = h('input', {
+      type: 'text',
+      class: 'syn-harness-provider-config-input',
+      placeholder: 'Base URL',
+      value: existing.baseUrl || pt.baseUrl,
+      id: 'syn-harness-provider-base-url-edit'
+    })
+    const saveBtn = h('button', {
+      class: 'syn-harness-provider-config-save',
+      onClick: async () => {
+        const inputEl = document.getElementById('syn-harness-provider-api-key-edit') as HTMLInputElement | null
+        const urlEl = document.getElementById('syn-harness-provider-base-url-edit') as HTMLInputElement | null
+        const updated: SynCodeProvider = { ...existing, apiKey: (inputEl ? inputEl.value : existing.apiKey), baseUrl: (urlEl ? urlEl.value : existing.baseUrl) || undefined }
+        try {
+          if (electron && electron.synCodeProviderSet) {
+            await electron.synCodeProviderSet(updated)
+            setProviders(providers().map(p => p.id === updated.id ? updated : p))
+            showToast(pt.name + ' config saved')
+          }
+        } catch (e) {
+          showToast('Failed to save config', 'error')
+        }
+      }
+    }, 'Save')
+
+    const fetchBtn = h('button', {
+      class: 'syn-harness-provider-config-fetch',
+      onClick: async () => {
+        try {
+          if (electron && electron.synCodeModelsFetch) {
+            const result = await electron.synCodeModelsFetch(existing.id) as { ok?: boolean; models?: any[]; provider?: any; error?: string }
+            const fetchedModels = Array.isArray(result.models) ? result.models : []
+            if (result.ok && fetchedModels.length > 0) {
+              // Replace models for this provider in local store (mirrors main.ts merge logic)
+              const otherModels = models().filter(m => m.provider !== existing.id)
+              const newModels = fetchedModels.map(m => ({
+                id: m.id,
+                provider: existing.id,
+                name: m.name || m.id,
+                active: false,
+                ctx: m.ctx,
+                effortLevels: m.effortLevels,
+                family: m.family,
+                description: m.description,
+                reasoning: m.reasoning,
+                toolCall: m.toolCall,
+                temperature: m.temperature,
+                knowledge: m.knowledge,
+                releaseDate: m.releaseDate,
+                openWeights: m.openWeights,
+                modalities: m.modalities,
+                limitOutput: m.limitOutput,
+                providerName: m.providerName
+              }))
+              setModels([...otherModels, ...newModels])
+              showToast('Fetched ' + fetchedModels.length + ' models for ' + pt.name)
+            } else if (!result.ok && result.error) {
+              showToast('Fetch failed: ' + result.error, 'error')
+            } else {
+              showToast('No models found', 'warn')
+            }
+          } else {
+            showToast('Model fetch not available', 'warn')
+          }
+        } catch (e: any) {
+          showToast('Failed to fetch models: ' + (e?.message || String(e)), 'error')
+        }
+      }
+    }, 'Auto-fetch Models')
+
+    const deleteBtn = h('button', {
+      class: 'syn-harness-provider-config-delete',
+      onClick: async () => {
+        if (!confirm('Remove provider ' + pt.name + '?')) return
+        try {
+          if (electron && electron.synCodeProviderDelete) {
+            await electron.synCodeProviderDelete(existing.id)
+            const all = await (electron.synCodeProvidersGet ? electron.synCodeProvidersGet() : providers())
+            setProviders(Array.isArray(all) ? all : [])
+            setSelectedProviderId(null)
+            renderProviderTypeButtons()
+            detail.innerHTML = ''
+            detail.appendChild(h('div', { class: 'syn-harness-provider-config-empty' }, 'Select a provider to configure'))
+            showToast(pt.name + ' removed')
+          }
+        } catch (e) {
+          showToast('Failed to remove provider', 'error')
+        }
+      }
+    }, 'Remove')
+
+    // Models section
+    const providerModels = models().filter(m => m.provider === existing.id)
+    const modelToggles = providerModels.map(m => {
+      const checked = m.active !== false
+      const ctxText = m.ctx ? ' · ' + m.ctx : ''
+      const fam = m.family ? ' • ' + m.family : ''
+      const desc = m.description ? m.description : ''
+      return h('label', { class: 'syn-harness-provider-model-toggle' },
+        h('input', {
+          type: 'checkbox',
+          class: 'syn-harness-provider-model-toggle-input',
+          checked,
+          onChange: async (e: Event) => {
+            const active = (e.target as HTMLInputElement).checked
+            try {
+              if (electron && electron.synCodeModelToggle) {
+                await electron.synCodeModelToggle({ modelId: m.id, active })
+                setModels(models().map(m2 => m2.id === m.id ? { ...m2, active } : m2))
+                showToast(m.id + ' ' + (active ? 'enabled' : 'disabled'))
+              }
+            } catch {
+              showToast('Failed to toggle model', 'error')
+            }
+          }
+        }),
+        h('div', { class: 'syn-harness-provider-model-info' },
+          h('span', { class: 'syn-harness-provider-model-name', title: desc || m.id }, m.name + ctxText + fam),
+          desc ? h('span', { class: 'syn-harness-provider-model-desc' }, desc) : null,
+          m.modalities ? h('span', { class: 'syn-harness-provider-model-modalities', title: 'Modalities' }, renderModalities(m.modalities)) : null
+        ),
+        h('span', { class: 'syn-harness-provider-model-effort' }, m.effortLevels ? m.effortLevels.join(', ') : '—')
+      )
+    })
+
+    detail.appendChild(h('div', { class: 'syn-harness-provider-config-form' },
+      h('div', { class: 'syn-harness-provider-config-row' }, apiKeyInput),
+      h('div', { class: 'syn-harness-provider-config-row' }, baseUrlInput),
+      h('div', { class: 'syn-harness-provider-config-row' },
+        h('div', { class: 'syn-harness-provider-config-actions' }, saveBtn, fetchBtn, deleteBtn)
+      ),
+      h('div', { class: 'syn-harness-provider-models-section' },
+        h('span', { class: 'syn-harness-provider-models-title' }, 'Models (' + providerModels.length + ') — toggle which appear in Syn Code UI'),
+        h('div', { class: 'syn-harness-provider-models-list' }, ...modelToggles)
+      )
+    ))
+  }
+
+  // Re-render provider type buttons when providers change
+  createTrackedEffect(() => { renderProviderTypeButtons() })
+
+  // Re-render provider detail when providers or models change (so Add Provider and Auto-fetch refresh the UI)
+  createTrackedEffect(() => {
+    providers()
+    models()
+    const selId = selectedProviderId()
+    if (!selId) return
+    const pt = PROVIDER_TYPES.find(p => p.id === selId)
+    if (pt) renderProviderDetail(pt)
+  })
+
+  // Initial render: show empty state
+  return el
+}
+
+function ProjectsConfigPanel (props: { store: HarnessStore }): HTMLElement {
+  const [projects, setProjects] = props.store.projects
+  const [projectConfigVisible, setProjectConfigVisible] = props.store.projectConfigVisible
+  let electron: ElectronBridge | undefined
+
+  const nameInputRef = { el: null as HTMLInputElement | null }
+  const pathInputRef = { el: null as HTMLInputElement | null }
+  const repoInputRef = { el: null as HTMLInputElement | null }
+  const listContainerRef = { el: null as HTMLElement | null }
+
+  // Focus the name input whenever the overlay becomes visible
+  createTrackedEffect(() => {
+    if (projectConfigVisible()) {
+      requestAnimationFrame(() => {
+        if (nameInputRef.el) {
+          nameInputRef.el.focus()
+          nameInputRef.el.select()
+        }
+      })
+    }
+  })
+
+  function getElectron () {
+    if (!electron) electron = electronBridge()
+    return electron
+  }
+
+  const el = h('div', { class: 'syn-harness-projects-config-panel' },
+    h('div', { class: 'syn-harness-projects-config-header' },
+      h('span', { class: 'syn-harness-projects-config-title' }, 'Project Config — Syn Agent'),
+      h('button', {
+        class: 'syn-harness-projects-config-close',
+        onClick: () => {
+          setProjectConfigVisible(false)
+          const overlay = document.getElementById('syn-harness-projects-config-overlay')
+          if (overlay) overlay.classList.remove('syn-harness-projects-config-visible')
+        }
+      }, '×')
+    ),
+    h('div', { class: 'syn-harness-projects-config-body' },
+      h('div', { class: 'syn-harness-project-config-form' },
+        h('div', { class: 'syn-harness-project-config-row' },
+          h('label', { class: 'syn-harness-project-config-label' }, 'Project Name'),
+          h('input', {
+            type: 'text',
+            class: 'syn-harness-project-config-input',
+            placeholder: 'My Project',
+            ref: (el: HTMLInputElement | null) => { nameInputRef.el = el }
+          })
+        ),
+        h('div', { class: 'syn-harness-project-config-row' },
+          h('label', { class: 'syn-harness-project-config-label' }, 'Local Folder'),
+          h('div', { class: 'syn-harness-project-config-row-inner' },
+            h('input', {
+              type: 'text',
+              class: 'syn-harness-project-config-input',
+              placeholder: 'Select a folder…',
+              readOnly: true,
+              ref: (el: HTMLInputElement | null) => { pathInputRef.el = el }
+            }),
+            h('button', {
+              class: 'syn-harness-project-config-browse',
+              title: 'Browse folder',
+              onClick: async () => {
+                const elBridge = getElectron()
+                if (!elBridge) { showToast('Folder browse not available', 'warn'); return }
+                const openFolderDialog = elBridge.openFolderDialog
+                if (!openFolderDialog) { showToast('Folder browse not available', 'warn'); return }
+                try {
+                  const result = await openFolderDialog() as string | null
+                  if (result && pathInputRef.el) {
+                    pathInputRef.el.value = result
+                  }
+                } catch { showToast('Failed to browse folder', 'error') }
+              }
+            }, '📁')
+          )
+        ),
+        h('div', { class: 'syn-harness-project-config-row' },
+          h('label', { class: 'syn-harness-project-config-label' }, 'GitHub Repo URL (optional)'),
+          h('input', {
+            type: 'text',
+            class: 'syn-harness-project-config-input',
+            placeholder: 'https://github.com/owner/repo',
+            ref: (el: HTMLInputElement | null) => { repoInputRef.el = el }
+          })
+        ),
+        h('div', { class: 'syn-harness-project-config-actions' },
+          h('button', {
+            class: 'syn-harness-project-config-save',
+            onClick: async () => {
+              const elBridge = getElectron()
+              const name = (nameInputRef.el ? nameInputRef.el.value : '').trim()
+              if (!name) { showToast('Enter a project name', 'warn'); return }
+              const project: SynCodeProject = {
+                id: 'syn-project-' + Date.now(),
+                name,
+                path: (pathInputRef.el ? pathInputRef.el.value : '') || undefined,
+                repoUrl: (repoInputRef.el ? repoInputRef.el.value : '') || undefined,
+                createdAt: new Date().toISOString()
+              }
+              try {
+                if (elBridge && elBridge.synCodeProjectsSet) {
+                  await elBridge.synCodeProjectsSet(project)
+                  const all = await (elBridge.synCodeProjectsGet ? elBridge.synCodeProjectsGet() : projects())
+                  setProjects(Array.isArray(all) ? all : [])
+                  if (nameInputRef.el) nameInputRef.el.value = ''
+                  if (pathInputRef.el) pathInputRef.el.value = ''
+                  if (repoInputRef.el) repoInputRef.el.value = ''
+                  showToast('Project "' + name + '" saved')
+                }
+              } catch (e) {
+                showToast('Failed to save project', 'error')
+              }
+            }
+          }, 'Save Project')
+        )
+      ),
+      h('div', { class: 'syn-harness-projects-list' },
+        h('span', { class: 'syn-harness-projects-list-title' }, 'Saved Projects'),
+        h('div', { class: 'syn-harness-projects-list-items', ref: (el: HTMLElement | null) => { listContainerRef.el = el } })
+      )
+    )
+  )
+
+  function renderProjectsList () {
+    if (!listContainerRef.el) return
+    listContainerRef.el.innerHTML = ''
+    for (const p of projects()) {
+      listContainerRef.el.appendChild(h('div', { class: 'syn-harness-project-list-item' },
+        h('span', { class: 'syn-harness-project-list-name' }, p.name),
+        p.path ? h('span', { class: 'syn-harness-project-list-path' }, p.path) : null,
+        p.repoUrl ? h('span', { class: 'syn-harness-project-list-repo' }, p.repoUrl) : null,
+        h('button', {
+          class: 'syn-harness-project-list-delete',
+          title: 'Delete project',
+          onClick: async () => {
+            if (!confirm('Remove project "' + p.name + '"?')) return
+            const elBridge = getElectron()
+            try {
+              if (elBridge && elBridge.synCodeProjectDelete) {
+                await elBridge.synCodeProjectDelete(p.id)
+                const all = await (elBridge.synCodeProjectsGet ? elBridge.synCodeProjectsGet() : projects())
+                setProjects(Array.isArray(all) ? all : [])
+                renderProjectsList()
+                showToast('Project removed')
+              }
+            } catch { showToast('Failed to remove project', 'error') }
+          }
+        }, '×')
+      ))
+    }
+  }
+
+  createTrackedEffect(() => { renderProjectsList() })
 
   return el
 }
@@ -2837,6 +3592,12 @@ export function SynCodeApp (): HTMLElement {
         )
       )
     )
+  ),
+  h('div', { class: 'syn-harness-providers-config-overlay', id: 'syn-harness-providers-config-overlay' },
+    h(ProvidersConfigPanel, { store })
+  ),
+  h('div', { class: 'syn-harness-projects-config-overlay', id: 'syn-harness-projects-config-overlay' },
+    h(ProjectsConfigPanel, { store })
   )
   )
 
@@ -2876,6 +3637,56 @@ export function SynCodeApp (): HTMLElement {
   })
 
   initTheme()
+
+  // Auto-create a default session on first launch so chat is immediately usable
+  createTrackedEffect(() => {
+    const [getSessions] = store.sessions
+    const [getActiveSessionId, setActiveSessionId] = store.activeSessionId
+    const sess = getSessions()
+    const sid = getActiveSessionId()
+    if (sess.length === 0 && !sid) {
+      const electron = electronBridge()
+      if (!electron || !electron.createSession) return
+      const createSession = electron.createSession
+      ;(async () => {
+        try {
+          const sessionId = 'syn-' + crypto.randomUUID()
+          const title = 'agent-task-01'
+          const created = await createSession({
+            sessionId,
+            title,
+            harness: 'syn-code',
+            sourcePath: '',
+            filePath: '',
+            initialMessages: []
+          }) as { session_id: string }
+          await loadHarnessConfig(store).catch(() => {})
+          // Reload sessions so the new one appears in the rail
+            const snapshot = await electron.storageSnapshot()
+          const list = (snapshot && snapshot.sessions) || []
+          const [, setSessions] = store.sessions
+          setSessions(list.map((s: any, i: number) => ({
+            id: String(s.id ?? s.session_id ?? 'session-' + i),
+            title: String(s.title ?? 'Session ' + (i + 1)),
+            projectId: s.project_id ?? s.projectId ?? undefined,
+            branch: s.branch ?? 'main',
+            model: s.model ?? 'claude-3-7-sonnet',
+            tokens: s.tokens ?? '0k',
+            time: s.time ?? 'just now',
+            harness: s.harness,
+            source_path: s.source_path,
+            file_path: s.file_path,
+            created_at: s.created_at,
+            indexed_at: s.indexed_at,
+            messages: s.messages
+          })))
+          setActiveSessionId(created.session_id)
+        } catch (e) {
+          console.error('Failed to create default session:', e)
+        }
+      })()
+    }
+  })
 
   // Toggle syn-code-mode / syn-brain-mode class on root based on mode signal
   createTrackedEffect(() => {
