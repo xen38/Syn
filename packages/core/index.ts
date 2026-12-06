@@ -203,6 +203,7 @@ interface SessionRow {
   indexed_at: string
   content_hash: string
   content: string
+  project_id?: string | null
 }
 
 export interface SessionWithMessages extends SessionRow {
@@ -313,6 +314,16 @@ export class IndexingEngine {
     }
 
     this._createSchema()
+    // Migration: add project_id column to sessions if it doesn't exist (existing DBs)
+    try {
+      const cols = this.db.prepare('PRAGMA table_info(sessions)').all() as Array<{ name: string }>
+      const hasProjectId = cols.some(c => c.name === 'project_id')
+      if (!hasProjectId) {
+        this.db.prepare('ALTER TABLE sessions ADD COLUMN project_id TEXT').run()
+      }
+    } catch {
+      // best-effort migration; non-fatal
+    }
     // Persist initial empty DB to disk so the file exists after open()
     if (!fs.existsSync(this.dbPath)) {
       fs.writeFileSync(this.dbPath, this.db.export())
@@ -395,7 +406,8 @@ export class IndexingEngine {
         created_at TEXT,
         indexed_at TEXT DEFAULT (datetime('now')),
         content_hash TEXT,
-        content TEXT
+        content TEXT,
+        project_id TEXT
       );
 
       CREATE TABLE IF NOT EXISTS messages (
@@ -899,6 +911,7 @@ export class IndexingEngine {
    * @param harness - Harness name (e.g. 'syn-code')
    * @param sourcePath - Source path identifier
    * @param filePath - Session file path (may be virtual/empty)
+   * @param projectId - Optional project id to associate this session with
    * @param initialMessages - Optional initial messages to insert
    * @returns The created SessionRow
    */
@@ -908,6 +921,7 @@ export class IndexingEngine {
     harness = 'syn-code',
     sourcePath = '',
     filePath = '',
+    projectId,
     initialMessages = []
   }: {
     sessionId: string
@@ -915,6 +929,7 @@ export class IndexingEngine {
     harness?: string
     sourcePath?: string
     filePath?: string
+    projectId?: string
     initialMessages?: Message[]
   }): SessionRow {
     if (!this.db) throw new Error('Database not open')
@@ -924,8 +939,8 @@ export class IndexingEngine {
     const fileHash = crypto.createHash('sha256').update(filePath + '|' + now).digest('hex')
 
     this.db.prepare(`INSERT INTO sessions (session_id, title, harness, source_path, file_path, file_ext,
-                            file_mtime, file_size, file_hash, created_at, content_hash, content)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                            file_mtime, file_size, file_hash, created_at, content_hash, content, project_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run([
         sessionId,
         title || 'New Session',
@@ -938,7 +953,8 @@ export class IndexingEngine {
         fileHash,
         now,
         contentHash,
-        content
+        content,
+        projectId || null
       ])
 
     const insertMessage = this.db.prepare(`INSERT INTO messages (session_id, message_index, role, timestamp, content, tool_calls)
@@ -1787,10 +1803,11 @@ export class IndexingEngine {
    */
   listSessions (options: { harness?: string; project?: string; dateFrom?: string; dateTo?: string; limit?: number; enabledHarnesses?: string[] } = {}): Array<{
     session_id: string; title: string; harness: string; source_path: string;
-    file_path: string; created_at: string; indexed_at: string
+    file_path: string; created_at: string; indexed_at: string; project_id?: string | null
   }> {
     if (!this.db) throw new Error('Database not open')
     const harness = options.harness || null
+    const project = options.project || null
     const enabledHarnesses = options.enabledHarnesses || null
     const limit = options.limit || 10000
     let sql = 'SELECT * FROM sessions'
@@ -1799,6 +1816,10 @@ export class IndexingEngine {
     if (harness) {
       conditions.push('harness = ?')
       params.push(harness)
+    }
+    if (project) {
+      conditions.push('project_id = ?')
+      params.push(project)
     }
     if (enabledHarnesses) {
       if (enabledHarnesses.length === 0) return []
@@ -1812,7 +1833,7 @@ export class IndexingEngine {
     params.push(limit)
     return this.db.prepare(sql).all(params) as Array<{
       session_id: string; title: string; harness: string; source_path: string;
-      file_path: string; created_at: string; indexed_at: string
+      file_path: string; created_at: string; indexed_at: string; project_id?: string | null
     }>
   }
 

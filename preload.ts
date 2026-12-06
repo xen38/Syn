@@ -103,6 +103,14 @@ export interface SynAPI {
   synCodeWindowShow: () => Promise<unknown>
   synCodeWindowFocus: () => Promise<unknown>
 
+  // Typ3 native text editor
+  typ3ReadFile: (filePath: string) => Promise<unknown>
+  typ3SaveFile: (filePath: string, content: string) => Promise<unknown>
+  typ3SaveFileAs: (filePath: string, content: string) => Promise<unknown>
+  typ3OpenFolderDialog: (defaultPath?: string) => Promise<unknown>
+  typ3OpenFileDialog: (defaultPath?: string) => Promise<unknown>
+  typ3IpcOn: (channel: string, handler: (...args: unknown[]) => void) => void
+
   // Syn Code providers
   synCodeProvidersGet: () => Promise<unknown>
   synCodeProvidersSet: (providers: unknown[]) => Promise<unknown>
@@ -224,6 +232,18 @@ const synAPI: SynAPI = {
   synCodeWindowShow: () => ipcRenderer.invoke('syn-code:window:show'),
   synCodeWindowFocus: () => ipcRenderer.invoke('syn-code:window:focus'),
 
+  // Typ3 native text editor
+  typ3ReadFile: (filePath) => ipcRenderer.invoke('typ3:readFile', filePath),
+  typ3SaveFile: (filePath, content) => ipcRenderer.invoke('typ3:saveFile', filePath, content),
+  typ3SaveFileAs: (filePath, content) => ipcRenderer.invoke('typ3:saveFileAs', filePath, content),
+  typ3OpenFolderDialog: (defaultPath) => ipcRenderer.invoke('typ3:openFolderDialog', defaultPath),
+  typ3OpenFileDialog: (defaultPath) => ipcRenderer.invoke('typ3:openFileDialog', defaultPath),
+
+  // Typ3 agent tool IPC listeners (main → renderer)
+  typ3IpcOn: (channel: string, handler: (...args: unknown[]) => void) => {
+    ipcRenderer.on(channel, (_, ...args) => handler(...args))
+  },
+
   // Syn Code providers
   synCodeProvidersGet: () => ipcRenderer.invoke('syn-code:providers:get'),
   synCodeProvidersSet: (providers) => ipcRenderer.invoke('syn-code:providers:set', providers),
@@ -302,7 +322,14 @@ const electronBridge: Record<string, unknown> = {
   synCodeProjectDelete: synAPI.synCodeProjectDelete,
 
   // File dialogs
-  openFolderDialog: synAPI.openFolderDialog
+  openFolderDialog: synAPI.openFolderDialog,
+
+  // Typ3 native text editor
+  typ3ReadFile: synAPI.typ3ReadFile,
+  typ3SaveFile: synAPI.typ3SaveFile,
+  typ3SaveFileAs: synAPI.typ3SaveFileAs,
+  typ3OpenFolderDialog: synAPI.typ3OpenFolderDialog,
+  typ3OpenFileDialog: synAPI.typ3OpenFileDialog
 }
 
 try {

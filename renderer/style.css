@@ -294,11 +294,6 @@ input {
   --scrollbar-thumb-active: rgba(79, 70, 229, 0.75);
 }
 
-/* Backward-compat aliases for existing component references */
-.syn-harness-root.theme-obsidian { --bg-surface: var(--bg-surface-var); }
-.syn-harness-root.theme-aether { --bg-surface: var(--bg-surface-var); }
-.syn-harness-root.theme-lumina { --bg-surface: var(--bg-surface-var); }
-
 /* Theme background effects */
 .syn-harness-root.theme-aether {
   background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
@@ -2682,6 +2677,599 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   margin-left: 8px !important;
 }
 
+/* ── Providers Config Overlay ── */
+.syn-harness-providers-config-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 11000 !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(6px) !important;
+  display: none !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 24px !important;
+}
+
+.syn-harness-providers-config-overlay.syn-harness-providers-config-visible {
+  display: flex !important;
+}
+
+.syn-harness-provider-selector {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 8px 10px !important;
+  background: var(--bg-surface) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+}
+
+.syn-harness-providers-gear-btn {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-elevated) !important;
+  color: var(--text-primary) !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+}
+
+.syn-harness-providers-gear-btn:hover {
+  border-color: var(--border-focus) !important;
+  background: var(--bg-hover) !important;
+}
+
+.syn-harness-providers-gear-btn:active {
+  transform: scale(0.95) !important;
+}
+
+.syn-harness-providers-gear-btn .syn-harness-settings-icon {
+  width: 18px !important;
+  height: 18px !important;
+  stroke: var(--text-primary) !important;
+}
+
+.syn-harness-providers-config-panel {
+  width: min(860px, 94vw) !important;
+  height: min(720px, 92vh) !important;
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-shadow: 0 24px 80px var(--shadow) !important;
+  margin: 0 auto !important;
+}
+
+.syn-harness-providers-config-header {
+  height: 56px !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 0 24px !important;
+  background: var(--bg-surface) !important;
+}
+
+.syn-harness-providers-config-title {
+  font-family: 'Space Grotesk', 'Inter', sans-serif !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+}
+
+.syn-harness-providers-config-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  background: var(--bg-elevated) !important;
+  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-muted) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+.syn-harness-providers-config-close:hover { border-color: var(--border-focus) !important; color: var(--text-primary) !important; }
+
+.syn-harness-providers-config-body {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  padding: 24px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 20px !important;
+  background: var(--bg-panel) !important;
+}
+
+.syn-harness-provider-type-buttons {
+  display: flex !important;
+  gap: 8px !important;
+  overflow-x: auto !important;
+  padding-bottom: 8px !important;
+  scrollbar-width: thin !important;
+}
+
+.syn-harness-provider-type-btn {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 10px 16px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-surface) !important;
+  color: var(--text-secondary) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  transition: all 0.15s !important;
+}
+.syn-harness-provider-type-btn:hover { border-color: var(--border-focus); background: var(--bg-hover); }
+.syn-harness-provider-type-btn.syn-harness-provider-type-active {
+  border-color: var(--accent-primary) !important;
+  background: var(--accent-primary) !important;
+  color: #ffffff !important;
+}
+.syn-harness-provider-type-btn.syn-harness-provider-type-registered {
+  border-color: var(--accent-success) !important;
+  background: rgba(16, 185, 129, 0.12) !important;
+  color: var(--accent-success) !important;
+}
+
+.syn-harness-provider-type-badge {
+  font-size: 12px !important;
+}
+
+.syn-harness-provider-config-detail {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+
+.syn-harness-provider-config-empty {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 200px !important;
+  color: var(--text-muted) !important;
+  font-size: 14px !important;
+}
+
+.syn-harness-provider-detail-header {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 10px !important;
+  margin-bottom: 4px !important;
+}
+
+.syn-harness-provider-detail-name {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+}
+
+.syn-harness-provider-detail-status {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 2px 8px !important;
+  border-radius: 6px !important;
+  background: var(--bg-elevated) !important;
+  color: var(--text-muted) !important;
+}
+
+.syn-harness-provider-config-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+
+.syn-harness-provider-config-row {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+.syn-harness-provider-config-input {
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-input) !important;
+  color: var(--text-primary) !important;
+  font-size: 13px !important;
+  font-family: inherit !important;
+}
+.syn-harness-provider-config-input::placeholder { color: var(--text-muted) !important; }
+
+.syn-harness-provider-config-actions {
+  display: flex !important;
+  gap: 10px !important;
+}
+
+.syn-harness-provider-config-add,
+.syn-harness-provider-config-save,
+.syn-harness-provider-config-fetch,
+.syn-harness-provider-config-delete {
+  padding: 10px 18px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.15s !important;
+  flex: 1 !important;
+}
+.syn-harness-provider-config-add { background: var(--accent-primary); color: #ffffff; }
+.syn-harness-provider-config-add:hover { opacity: 0.9; }
+.syn-harness-provider-config-save { background: var(--accent-success); color: #ffffff; }
+.syn-harness-provider-config-save:hover { opacity: 0.9; }
+.syn-harness-provider-config-fetch { background: var(--bg-elevated); color: var(--text-primary); border: 1px solid var(--border-subtle); }
+.syn-harness-provider-config-fetch:hover { background: var(--bg-hover); border-color: var(--border-focus); }
+.syn-harness-provider-config-delete { background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border-subtle); }
+.syn-harness-provider-config-delete:hover { background: var(--error); color: #ffffff; }
+
+.syn-harness-provider-models-section {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  padding-top: 8px !important;
+  border-top: 1px solid var(--border-subtle) !important;
+}
+
+.syn-harness-provider-models-title {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--text-secondary) !important;
+}
+
+.syn-harness-provider-models-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.syn-harness-provider-model-toggle {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-surface) !important;
+  cursor: pointer !important;
+  transition: all 0.15s !important;
+}
+.syn-harness-provider-model-toggle:hover { border-color: var(--border-focus); background: var(--bg-hover); }
+
+.syn-harness-provider-model-toggle-input {
+  width: 18px !important;
+  height: 18px !important;
+  accent-color: var(--accent-primary) !important;
+  cursor: pointer !important;
+}
+
+.syn-harness-provider-model-name {
+  flex: 1 !important;
+  font-size: 13px !important;
+  color: var(--text-primary) !important;
+}
+
+.syn-harness-provider-model-effort {
+  font-size: 11px !important;
+  color: var(--text-muted) !important;
+  font-weight: 500 !important;
+}
+
+/* ── Projects Config Overlay ── */
+.syn-harness-projects-config-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 11000 !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(6px) !important;
+  display: none !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 24px !important;
+}
+
+.syn-harness-projects-config-overlay.syn-harness-projects-config-visible {
+  display: flex !important;
+}
+
+.syn-harness-projects-config-panel {
+  width: min(720px, 92vw) !important;
+  height: min(620px, 90vh) !important;
+  background: var(--bg-panel) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-shadow: 0 24px 80px var(--shadow) !important;
+  margin: 0 auto !important;
+}
+
+.syn-harness-projects-config-header {
+  height: 56px !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 0 24px !important;
+  background: var(--bg-surface) !important;
+}
+
+.syn-harness-projects-config-title {
+  font-family: 'Space Grotesk', 'Inter', sans-serif !important;
+  font-size: 17px !important;
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+}
+
+.syn-harness-projects-config-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  background: var(--bg-elevated) !important;
+  border: 1px solid var(--border-subtle) !important;
+  color: var(--text-muted) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+.syn-harness-projects-config-close:hover { border-color: var(--border-focus) !important; color: var(--text-primary) !important; }
+
+.syn-harness-projects-config-body {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  padding: 24px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 20px !important;
+  background: var(--bg-panel) !important;
+}
+
+.syn-harness-project-config-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+
+.syn-harness-project-config-row {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.syn-harness-project-config-row-inner {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.syn-harness-project-config-label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--text-secondary) !important;
+}
+
+.syn-harness-project-config-input {
+  flex: 1 !important;
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-input) !important;
+  color: var(--text-primary) !important;
+  font-size: 13px !important;
+  font-family: inherit !important;
+}
+.syn-harness-project-config-input::placeholder { color: var(--text-muted) !important; }
+
+.syn-harness-project-config-browse {
+  padding: 10px 16px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-elevated) !important;
+  color: var(--text-primary) !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+}
+.syn-harness-project-config-browse:hover { background: var(--bg-hover); border-color: var(--border-focus); }
+
+.syn-harness-project-config-actions {
+  display: flex !important;
+  gap: 10px !important;
+}
+
+.syn-harness-project-config-save {
+  padding: 10px 20px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: var(--accent-primary) !important;
+  color: #ffffff !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  flex: 1 !important;
+}
+.syn-harness-project-config-save:hover { opacity: 0.9; }
+
+.syn-harness-projects-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  border-top: 1px solid var(--border-subtle) !important;
+  padding-top: 16px !important;
+}
+
+.syn-harness-projects-list-title {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--text-secondary) !important;
+}
+
+.syn-harness-projects-list-items {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+}
+
+.syn-harness-project-list-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 10px 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-surface) !important;
+}
+
+.syn-harness-project-list-name {
+  flex: 1 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--text-primary) !important;
+}
+
+.syn-harness-project-list-path,
+.syn-harness-project-list-repo {
+  font-size: 11px !important;
+  color: var(--text-muted) !important;
+  margin-left: 6px !important;
+}
+
+.syn-harness-project-list-delete {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-elevated) !important;
+  color: var(--text-muted) !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.syn-harness-project-list-delete:hover { background: var(--error); color: #ffffff; border-color: var(--error); }
+
+/* ── New Project Button (+🗀) ── */
+.syn-harness-new-project-btn {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+  background: var(--accent-muted) !important;
+  border: 1px solid var(--accent-primary) !important;
+  color: var(--accent-primary) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.15s !important;
+}
+.syn-harness-new-project-btn:hover {
+  background: var(--accent-primary) !important;
+  color: #ffffff !important;
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 12px var(--accent-primary) !important;
+}
+.syn-harness-new-project-btn:active {
+  transform: scale(0.96) !important;
+}
+
+/* ── Session search tweaks ── */
+.syn-harness-rail-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 12px 16px !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  background: var(--bg-surface) !important;
+  flex-shrink: 0 !important;
+}
+
+.syn-harness-session-search-input {
+  flex: 1 !important;
+  min-width: 0 !important;
+  padding: 6px 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-input) !important;
+  color: var(--text-primary) !important;
+  font-size: 11px !important;
+  font-family: inherit !important;
+}
+.syn-harness-session-search-input::placeholder { color: var(--text-muted) !important; }
+
+/* ── Project grouping in session column ── */
+.syn-harness-project-group {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  margin-bottom: 14px !important;
+}
+
+.syn-harness-project-group-header {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 8px 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border-subtle) !important;
+  background: var(--bg-elevated) !important;
+  cursor: pointer !important;
+  user-select: none !important;
+}
+
+.syn-harness-project-group-icon {
+  font-size: 16px !important;
+}
+
+.syn-harness-project-group-name {
+  flex: 1 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: var(--text-primary) !important;
+}
+
+.syn-harness-project-group-count {
+  font-size: 11px !important;
+  color: var(--text-muted) !important;
+  background: var(--bg-input) !important;
+  padding: 2px 8px !important;
+  border-radius: 10px !important;
+}
+
+.syn-harness-session-card {
+  margin-left: 4px !important;
+}
+
 /* ── Brain Vault Tab Bar ── */
 .syn-harness-brain-vault-tabs-bar {
   display: flex;
@@ -3049,5 +3637,778 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   line-height: 1.45;
   overflow-wrap: break-word;
   word-break: break-word;
+}
+
+/* ── Project Selector Overlay (for + New session) ── */
+.syn-harness-project-selector-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  background: rgba(0,0,0,0.45);
+  backdrop-filter: blur(4px);
+}
+.syn-harness-project-selector-panel {
+  background: var(--panel-bg, #1a1f29);
+  border: 1px solid var(--border, #334155);
+  border-radius: 10px;
+  padding: 16px 20px;
+  min-width: 320px;
+  max-width: 520px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+  color: var(--text, #e2e8f0);
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+}
+.syn-harness-project-selector-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: var(--accent, #10B981);
+  letter-spacing: 0.5px;
+}
+.syn-harness-project-selector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.syn-harness-project-selector-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-muted, #94a3b8);
+  font-size: 13px;
+  transition: all 0.15s;
+}
+.syn-harness-project-selector-item:hover {
+  background: var(--hover-bg, rgba(255,255,255,0.05));
+  border-color: var(--accent, #10B981);
+  color: var(--text, #e2e8f0);
+}
+.syn-harness-project-selector-icon {
+  font-size: 16px;
+  width: 20px;
+  text-align: center;
+}
+.syn-harness-project-selector-name {
+  flex: 1;
+}
+
+/* ── Project Group Header in Session List ── */
+.syn-harness-project-group {
+  margin: 14px 8px 6px 8px;
+}
+.syn-harness-project-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border, #334155);
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--accent, #10B981);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.syn-harness-project-group-header:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: var(--accent, #10B981);
+}
+.syn-harness-project-group-icon {
+  font-size: 14px;
+}
+.syn-harness-project-group-count {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.7;
+  background: rgba(0,0,0,0.2);
+  padding: 1px 6px;
+  border-radius: 10px;
+}
+
+/* ── Session card inside project group: tighter padding ── */
+.syn-harness-project-group .syn-harness-session-card {
+  margin: 4px 8px;
+  padding: 8px 12px;
+}
+
+/* ═════════════════════════════════════════════════════════════════════════════
+   Typ3 — Native Text Editor
+   Follows Syn Code design language and theme variables
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/* Typ3 workspace (hidden by default, shown when active) */
+.typ3-view {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-family: var(--font-body, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  flex-direction: column;
+}
+
+.typ3-view.typ3-view-active {
+  display: flex;
+}
+
+/* Typ3 header / tab bar */
+.typ3-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 14px;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.typ3-tab-bar {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  padding: 2px 0;
+}
+
+.typ3-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-bottom-color: transparent;
+  border-radius: 6px 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  position: relative;
+}
+
+.typ3-tab:hover {
+  background: rgba(255,255,255,0.05);
+}
+
+.typ3-tab.typ3-tab-active {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+  border-bottom-color: var(--bg-surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.typ3-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+
+.typ3-tab-dirty::after {
+  content: '●';
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--accent-primary);
+}
+
+.typ3-tab-close {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  line-height: 1;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.typ3-tab-close:hover {
+  background: var(--danger);
+  color: #FFFFFF;
+}
+
+.typ3-tab-close:active {
+  background: rgba(239, 68, 68, 0.3);
+}
+
+.typ3-tab-close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+/* Typ3 view close button */
+.typ3-view-close-btn {
+  height: 32px;
+  width: 32px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+}
+
+.typ3-view-close-btn:hover {
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+/* Typ3 editor area */
+.typ3-editor-wrap {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.typ3-editor {
+  flex: 1;
+  width: 100%;
+  padding: 20px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-family: var(--font-mono, 'Menlo', 'Monaco', 'Consolas', monospace);
+  font-size: 14px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.typ3-editor:focus {
+  outline: none;
+}
+
+/* Typ3 File menu (top-right) */
+.typ3-file-menu-wrap {
+  position: relative;
+  display: inline-block;
+  margin-left: auto;
+}
+
+.typ3-file-menu-btn {
+  height: 32px;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.typ3-file-menu-btn:hover {
+  background: var(--bg-input);
+  border-color: var(--border-subtle);
+  color: var(--text);
+}
+
+.typ3-file-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 160px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow);
+  padding: 6px 0;
+  z-index: 60;
+  display: none;
+}
+
+.typ3-file-menu-dropdown.typ3-file-menu-open {
+  display: block;
+}
+
+.typ3-file-menu-item {
+  width: 100%;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.typ3-file-menu-item:hover {
+  background: var(--bg-input);
+}
+
+.typ3-file-menu-item.kbd {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Typ3 new-file creation dialog */
+.typ3-newfile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--accent-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.typ3-newfile-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  width: 460px;
+  max-width: 90vw;
+  padding: 26px;
+  color: var(--text);
+}
+
+.typ3-newfile-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: var(--text);
+}
+
+.typ3-newfile-field {
+  margin-bottom: 16px;
+}
+
+.typ3-newfile-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.typ3-newfile-field input,
+.typ3-newfile-field select {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.typ3-newfile-field input:focus,
+.typ3-newfile-field select:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+.typ3-newfile-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.typ3-newfile-btn {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: none;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.typ3-newfile-btn-cancel {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.typ3-newfile-btn-cancel:hover {
+  background: var(--bg-input);
+}
+
+.typ3-newfile-btn-done {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+.typ3-newfile-btn-done:hover {
+  opacity: 0.9;
+}
+
+/* Typ3 Save As dialog */
+.typ3-saveas-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: var(--accent-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.typ3-saveas-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  width: 520px;
+  max-width: 90vw;
+  padding: 26px;
+  color: var(--text);
+}
+
+.typ3-saveas-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: var(--text);
+}
+
+.typ3-saveas-field {
+  margin-bottom: 16px;
+}
+
+.typ3-saveas-field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #94A3B8);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.typ3-saveas-field input,
+.typ3-saveas-field select {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.typ3-saveas-field input:focus,
+.typ3-saveas-field select:focus {
+  outline: none;
+  border-color: var(--border-focus);
+}
+
+/* ── Custom dropdown (replaces native select for theme-aware styling) ── */
+.typ3-custom-select {
+  width: 100%;
+  position: relative;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.typ3-custom-select-trigger {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.typ3-custom-select-trigger:hover {
+  border-color: var(--border-focus);
+}
+
+.typ3-custom-select-trigger::after {
+  content: '▾';
+  font-size: 10px;
+  color: var(--text-secondary);
+  transition: transform 0.2s;
+}
+
+.typ3-custom-select.open .typ3-custom-select-trigger::after {
+  transform: rotate(180deg);
+}
+
+.typ3-custom-select-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow);
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 75;
+  display: none;
+  box-sizing: border-box;
+}
+
+.typ3-custom-select.open .typ3-custom-select-options {
+  display: block;
+}
+
+.typ3-custom-select-option {
+  padding: 8px 12px;
+  color: var(--text);
+  cursor: pointer;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.typ3-custom-select-option:hover {
+  background: var(--bg-elevated);
+}
+
+.typ3-custom-select-option.selected {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+/* Text selection highlight follows theme */
+.typ3-view ::selection {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+/* Text selection highlight follows theme */
+.typ3-view ::selection {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+
+
+.typ3-saveas-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.typ3-saveas-btn {
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: none;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.typ3-saveas-btn-cancel {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.typ3-saveas-btn-cancel:hover {
+  background: var(--bg-input);
+}
+
+.typ3-saveas-btn-save {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+.typ3-saveas-btn-save:hover {
+  opacity: 0.9;
+}
+
+/* Right-click context menu */
+.bv-context-menu {
+  position: fixed;
+  z-index: 100;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px var(--shadow);
+  padding: 6px 0;
+  min-width: 180px;
+  pointer-events: auto;
+}
+
+.bv-context-menu-item {
+  width: 100%;
+  padding: 8px 14px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  align-items: center;
+}
+
+.bv-context-menu-item:hover {
+  background: var(--bg-input);
+}
+
+/* ── Typ3 Syntax Highlighting Layer ── */
+.typ3-editor-wrap {
+  position: relative;
+}
+
+.typ3-highlight-layer {
+  position: absolute;
+  inset: 0;
+  padding: 20px;
+  pointer-events: none;
+  font-family: var(--font-mono, 'Menlo', 'Monaco', 'Consolas', monospace);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.typ3-editor {
+  position: relative;
+  z-index: 2;
+  background: transparent !important;
+  color: transparent;
+  caret-color: var(--text);
+}
+
+.typ3-editor:focus {
+  outline: none;
+}
+
+.typ3-hl-wrap {
+  margin: 0;
+  padding: 0;
+  white-space: pre;
+}
+
+.typ3-hl-wrap code {
+  white-space: pre;
+}
+
+/* Syntax token colors — dark themes (obsidian, aether) */
+.typ3-hl-kw { color: var(--accent-primary); font-weight: 600; }        /* keywords */
+.typ3-hl-type { color: #61AFEF; }                        /* types */
+.typ3-hl-str { color: #98C379; }                         /* strings */
+.typ3-hl-num { color: #D19A66; }                         /* numbers */
+.typ3-hl-comment { color: var(--text-muted); font-style: italic; } /* comments */
+.typ3-hl-func { color: #61AFEF; }                        /* function calls */
+.typ3-hl-tag { color: var(--danger); }                   /* tags */
+.typ3-hl-attr { color: #D19A66; }                        /* attributes */
+.typ3-hl-val { color: #98C379; }                         /* values */
+.typ3-hl-key { color: var(--accent-primary); }           /* object keys */
+.typ3-hl-bool { color: var(--accent-primary); }          /* booleans */
+.typ3-hl-punct { color: var(--text-muted); }             /* punctuation */
+.typ3-hl-selector { color: #61AFEF; }                    /* CSS selectors */
+.typ3-hl-prop { color: #D19A66; }                        /* CSS properties */
+.typ3-hl-brace { color: var(--text-muted); }             /* braces */
+.typ3-hl-link { color: var(--accent-primary); text-decoration: underline; }
+.typ3-hl-bold { font-weight: 700; }
+.typ3-hl-italic { font-style: italic; }
+.typ3-hl-code { color: var(--accent-primary); background: var(--accent-muted); padding: 1px 4px; border-radius: 3px; }
+.typ3-hl-h { color: var(--accent-primary); font-weight: 700; }
+.typ3-hl-list { color: var(--text-muted); }
+.typ3-hl-plain { color: var(--text); }
+
+/* Syntax token colors — light theme (lumina) */
+.syn-harness-root.theme-lumina .typ3-hl-kw { color: var(--accent-primary); font-weight: 600; }
+.syn-harness-root.theme-lumina .typ3-hl-type { color: #1D4ED8; }
+.syn-harness-root.theme-lumina .typ3-hl-str { color: #15803D; }
+.syn-harness-root.theme-lumina .typ3-hl-num { color: #B45309; }
+.syn-harness-root.theme-lumina .typ3-hl-comment { color: var(--text-muted); font-style: italic; }
+.syn-harness-root.theme-lumina .typ3-hl-func { color: #1D4ED8; }
+.syn-harness-root.theme-lumina .typ3-hl-tag { color: var(--danger); }
+.syn-harness-root.theme-lumina .typ3-hl-attr { color: #B45309; }
+.syn-harness-root.theme-lumina .typ3-hl-val { color: #15803D; }
+.syn-harness-root.theme-lumina .typ3-hl-key { color: var(--accent-primary); }
+.syn-harness-root.theme-lumina .typ3-hl-bool { color: var(--accent-primary); }
+.syn-harness-root.theme-lumina .typ3-hl-punct { color: var(--text-muted); }
+.syn-harness-root.theme-lumina .typ3-hl-selector { color: #1D4ED8; }
+.syn-harness-root.theme-lumina .typ3-hl-prop { color: #B45309; }
+.syn-harness-root.theme-lumina .typ3-hl-brace { color: var(--text-muted); }
+.syn-harness-root.theme-lumina .typ3-hl-link { color: var(--accent-primary); text-decoration: underline; }
+.syn-harness-root.theme-lumina .typ3-hl-code { color: var(--accent-primary); background: var(--accent-muted); padding: 1px 4px; border-radius: 3px; }
+.syn-harness-root.theme-lumina .typ3-hl-h { color: var(--accent-primary); font-weight: 700; }
+.syn-harness-root.theme-lumina .typ3-hl-list { color: var(--text-muted); }
+.syn-harness-root.theme-lumina .typ3-hl-plain { color: var(--text); }
+
+/* ── Typ3 Status Bar ── */
+.typ3-view-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.typ3-status-item {
+  margin-left: 8px;
+}
+
+.typ3-status-sensitive {
+  color: var(--danger);
+  font-weight: 600;
+  display: none;
+}
+
+/* Format label on tab */
+.typ3-tab-format {
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  margin-left: 6px;
 }
 

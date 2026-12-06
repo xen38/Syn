@@ -1810,12 +1810,80 @@ async function executeListDirectory (dirPath: string): Promise<{ ok: boolean; en
   }
 }
 
+// Typ3 tab state mirrored in main process so agent can query without renderer round-trip.
+// Kept in sync by renderer sending 'typ3:tabs-changed' via webContents.
+let typ3Tabs: Array<{ id: string; path: string; name: string; format: string; category: string; dirty: boolean; active: boolean }> = []
+let typ3ActiveTabId: string | null = null
+
+function typ3SyncTabs (tabs: Array<{ id: string; path: string; name: string; format: string; category: string; dirty: boolean; active: boolean }>, activeTabId: string | null): void {
+  typ3Tabs = tabs
+  typ3ActiveTabId = activeTabId
+}
+
+async function executeTyp3ReadFile (filePath: string): Promise<{ ok: boolean; content?: string; path?: string; error?: string }> {
+  try {
+    if (!fs.existsSync(filePath)) {
+      return { ok: false, error: 'File not found: ' + filePath }
+    }
+    const stat = fs.statSync(filePath)
+    if (!stat.isFile()) {
+      return { ok: false, error: 'Not a file: ' + filePath }
+    }
+    const content = fs.readFileSync(filePath, 'utf8')
+    return { ok: true, content, path: filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
+
+async function executeTyp3WriteFile (filePath: string, content: string): Promise<{ ok: boolean; path?: string; error?: string }> {
+  try {
+    fs.writeFileSync(filePath, content, 'utf8')
+    return { ok: true, path: filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
+
+async function executeTyp3CreateFile (filePath: string, content?: string): Promise<{ ok: boolean; path?: string; error?: string }> {
+  try {
+    const dir = require('path').dirname(filePath)
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true })
+    }
+    fs.writeFileSync(filePath, content || '', 'utf8')
+    return { ok: true, path: filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+}
+
 async function executeTool (name: string, args: Record<string, unknown>): Promise<any> {
   switch (name) {
     case 'read_file':
       return await executeReadFile(String(args?.path || ''))
     case 'list_directory':
       return await executeListDirectory(String(args?.path || ''))
+    // ── Typ3 agent tool operations ──
+    case 'typ3_read':
+      return await executeTyp3ReadFile(String(args?.path || ''))
+    case 'typ3_write':
+      return await executeTyp3WriteFile(String(args?.path || ''), String(args?.content || ''))
+    case 'typ3_create':
+      return await executeTyp3CreateFile(String(args?.path || ''), String(args?.content || ''))
+    case 'typ3_list_tabs':
+      return { ok: true, tabs: typ3Tabs, activeTabId: typ3ActiveTabId }
+    case 'typ3_switch_tab':
+      mainWindow?.webContents.send('typ3-agent:switch-tab', String(args?.tabId || ''))
+      return { ok: true, switched: String(args?.tabId || '') }
+    case 'typ3_close_tab':
+      mainWindow?.webContents.send('typ3-agent:close-tab', String(args?.tabId || ''))
+      return { ok: true, closed: String(args?.tabId || '') }
+    case 'typ3_get_active_file':
+      return { ok: true, activeTabId: typ3ActiveTabId, tabs: typ3Tabs }
+    case 'typ3_open_file':
+      mainWindow?.webContents.send('typ3-agent:open-file', String(args?.path || ''))
+      return { ok: true, opened: String(args?.path || '') }
     default:
       return { ok: false, error: 'Unknown tool: ' + name }
   }
@@ -1867,4 +1935,99 @@ ipcMain.handle('syn-code:window:show', async () => {
 ipcMain.handle('syn-code:window:focus', async () => {
   if (mainWindow) mainWindow!.focus()
   return { ok: true }
+})
+
+// ── Typ3 Native Text Editor IPC ──────────────────────────────────────
+
+ipcMain.handle('typ3:readFile', async (_event: any, filePath: string) => {
+  try {
+    const content = fs.readFileSync(filePath, 'utf8')
+    return { ok: true, content, path: filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+ipcMain.handle('typ3:saveFile', async (_event: any, filePath: string, content: string) => {
+  try {
+    fs.writeFileSync(filePath, content, 'utf8')
+    return { ok: true, path: filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+ipcMain.handle('typ3:saveFileAs', async (_event: any, filePath: string, content: string) => {
+  try {
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      defaultPath: filePath || app.getPath('documents')
+    })
+    if (result.canceled || !result.filePath) {
+      return { ok: false, canceled: true }
+    }
+    fs.writeFileSync(result.filePath, content, 'utf8')
+    return { ok: true, path: result.filePath }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+ipcMain.handle('typ3:openFolderDialog', async (_event: any, defaultPath?: string) => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: defaultPath || app.getPath('documents'),
+      title: 'Select folder to save file'
+    })
+    if (!result.canceled && result.filePaths.length > 0) {
+      return { ok: true, path: result.filePaths[0] }
+    }
+    return { ok: false, canceled: true }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+ipcMain.handle('typ3:openFileDialog', async (_event: any, defaultPath?: string) => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      properties: ['openFile', 'multiSelections'],
+      defaultPath: defaultPath || app.getPath('documents'),
+      title: 'Open file in Typ3',
+      filters: [
+        { name: 'Text files', extensions: ['txt', 'md', 'text'] },
+        { name: 'All files', extensions: ['*'] }
+      ]
+    })
+    if (!result.canceled && result.filePaths.length > 0) {
+      return { ok: true, paths: result.filePaths }
+    }
+    return { ok: false, canceled: true }
+  } catch (e) {
+    return { ok: false, error: (e as Error).message }
+  }
+})
+
+// IPC: Renderer syncs Typ3 tab state to main process so agent can query tabs
+ipcMain.handle('typ3:sync-tabs', async (_event: any, { tabs, activeTabId }: { tabs: any[]; activeTabId: string | null }) => {
+  typ3SyncTabs(tabs, activeTabId)
+  return { ok: true }
+})
+
+// IPC: Agent requests Typ3 switch tab (forwarded to renderer)
+ipcMain.handle('typ3:agent:switch-tab', async (_event: any, tabId: string) => {
+  mainWindow?.webContents.send('typ3-agent:switch-tab', tabId)
+  return { ok: true, tabId }
+})
+
+// IPC: Agent requests Typ3 close tab (forwarded to renderer)
+ipcMain.handle('typ3:agent:close-tab', async (_event: any, tabId: string) => {
+  mainWindow?.webContents.send('typ3-agent:close-tab', tabId)
+  return { ok: true, tabId }
+})
+
+// IPC: Agent requests Typ3 open file path (forwarded to renderer)
+ipcMain.handle('typ3:agent:open-file', async (_event: any, filePath: string) => {
+  mainWindow?.webContents.send('typ3-agent:open-file', filePath)
+  return { ok: true, filePath }
 })

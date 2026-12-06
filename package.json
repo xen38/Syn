@@ -6,6 +6,7 @@
   "scripts": {
     "start": "npx tsc && node scripts/build-syn-code.mjs && node scripts/copy-assets.mjs && electron .",
     "dev": "npx tsc && node scripts/build-syn-code.mjs && node scripts/copy-assets.mjs && electron .",
+    "update-models-snapshot": "tsx scripts/update-models-snapshot.ts",
     "build": "electron-builder",
     "build:syn-code": "node scripts/build-syn-code.mjs",
     "tsc": "tsc --noEmit",
@@ -70,6 +71,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@opencode-ai/models": "^0.0.156",
     "@solidjs/router": "^2.0.1",
     "better-sqlite3": "^13.2.0",
     "solid-js": "^2.0.3",
