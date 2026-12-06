@@ -4,3 +4,6 @@ reindex.js
 
 # Build output (compiled by tsc, regenerated on start)
 dist/
+
+# Ported syn-code codebase (separate build target, not part of core app lint scope)
+src/syn-code/

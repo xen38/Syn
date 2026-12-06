@@ -1,4 +1,4 @@
-const fs = require('fs');
+import fs from 'fs'
 fs.appendFileSync('renderer/style.css', `
 /* ============================================================
    Syn Code — Desktop Agent Harness UI Styles
@@ -61,4 +61,4 @@ input {
 
 .hidden-xl { display: none; }
 
-`); console.log('css-chunk1 done');
+`); console.log('css-chunk1 done')

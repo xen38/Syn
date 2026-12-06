@@ -1,4 +1,4 @@
-const fs = require('fs');
+import fs from 'fs'
 fs.appendFileSync('renderer/style.css', `
 /* ── Top Bar ── */
 .syn-harness-topbar {
@@ -379,4 +379,4 @@ fs.appendFileSync('renderer/style.css', `
   text-align: center;
 }
 
-`); console.log('css-chunk3 done');
+`); console.log('css-chunk3 done')

@@ -4,6 +4,21 @@ import { render } from '@solidjs/web'
 
 type Theme = 'obsidian' | 'aether' | 'lumina'
 
+interface Typ3Api {
+  openTab: (path: string, content: string, name?: string, format?: string) => void
+  switchTab: (tabId: string) => void
+  closeTab: (tabId: string) => void
+  openFileByPath: (path: string) => void
+  doSave: () => void
+  doSaveAs: () => void
+  setViewActive: (active: boolean) => void
+  openNewFileDialog: () => void
+  isViewActive: () => boolean
+  getActiveFile: () => { id: string; path: string; name: string; format: string } | undefined
+  injectView: () => void
+  attachKeyboard: () => void
+}
+
 interface ElectronBridge {
   windowID: string
   bootstrap: unknown
@@ -110,7 +125,7 @@ function markdownToHtml (text: string): string {
   })
 
   // Tables
-  text = text.replace(/^\s*\|(.+)\|\s*$/gm, (match, cells) => {
+  text = text.replace(/^\s*\|(.+)\|\s*$/gm, (match, _cells) => {
     // Handled in block processing below
     return match
   })
@@ -170,11 +185,8 @@ function markdownToHtml (text: string): string {
     // List (unordered - or task)
     const listMatch = line.match(/^(\s*)([*-])\s+(.+)$/)
     if (listMatch) {
-      const indent = listMatch[1]
-      const marker = listMatch[2]
-      const content = listMatch[3]
       const listItems: string[] = []
-      let listType = 'ul'
+      const listType = 'ul'
       while (i < lines.length) {
         const lm = lines[i].match(/^(\s*)([*-])\s+(.+)$/)
         if (!lm) break
@@ -262,12 +274,12 @@ function inlineMarkdown (text: string): string {
   // Images
   text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" style="max-width:100%;">')
   // Emoji
-  text = text.replace(/:([a-zA-Z0-9_\+\-]+):/g, '<span class="emoji">:$1:</span>')
+  text = text.replace(/:([a-zA-Z0-9_+-]+):/g, '<span class="emoji">:$1:</span>')
   return text
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function h (type: any, props: any = {}, ...children: any[]): any {
+function h (type: unknown, props: unknown = {}, ...children: unknown[]): unknown {
   const p = props
   if (typeof type === 'function') {
     const child = children.length === 1 ? children[0] : children.length > 1 ? children : undefined
@@ -310,7 +322,7 @@ function h (type: any, props: any = {}, ...children: any[]): any {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function appendChild (parent: HTMLElement, child: any) {
+function appendChild (parent: HTMLElement, child: unknown) {
   if (child == null || child === false) return
   if (child instanceof Node) {
     parent.appendChild(child)
@@ -329,7 +341,7 @@ interface Session {
   created_at?: string
   indexed_at?: string
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  messages?: any[]
+  messages?: unknown[]
   branch?: string
   model?: string
   provider?: string
@@ -343,17 +355,6 @@ interface HarnessTool {
   desc: string
   calls: number
   enabled: boolean
-}
-
-interface SynCodeProvider {
-  id: string
-  name: string
-  type: string
-  apiKey: string
-  baseUrl?: string
-  active: boolean
-  autoFetch: boolean
-  models: SynCodeModel[]
 }
 
 interface SynCodeModel {
@@ -375,6 +376,17 @@ interface SynCodeModel {
   openWeights?: boolean
   modalities?: { input?: string[]; output?: string[] }
   limitOutput?: number
+}
+
+interface SynCodeProvider {
+  id: string
+  name: string
+  type: string
+  apiKey: string
+  baseUrl?: string
+  active: boolean
+  autoFetch: boolean
+  models: SynCodeModel[]
 }
 
 interface SynCodeProject {
@@ -442,10 +454,6 @@ const DEFAULT_PROVIDER_STYLES: Record<string, { badge: string; color: string }> 
   mistral: { badge: 'MST', color: '#F59E0B' },
   openrouter: { badge: 'OPR', color: '#EC4899' },
   nvidia: { badge: 'NVD', color: '#76B900' }
-}
-
-function providerStyleFor (type: string): { badge: string; color: string } {
-  return DEFAULT_PROVIDER_STYLES[type] || { badge: type.toUpperCase().slice(0, 3), color: '#94A3B8' }
 }
 
 const TOOLS: HarnessTool[] = [
@@ -670,7 +678,7 @@ function TopBar (props: { store: HarnessStore }) {
             type: 'text',
             class: 'syn-harness-search-input',
             placeholder: 'Search sessions/vault…'
-          }),
+          })
         ),
         h('div', { class: 'syn-harness-profile-group' },
           h('button', {
@@ -690,7 +698,7 @@ function TopBar (props: { store: HarnessStore }) {
             stroke: 'currentColor',
             'stroke-width': '2',
             viewBox: '0 0 24 24'
-          }, h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z' }), h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round',           d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' }))),
+          }, h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.573-1.066z' }), h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z' })))
         )
       )))
 
@@ -738,7 +746,7 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
         title: 'New session',
         onClick: async () => {
           const projList = projects()
-          let selectedProjectId: string | undefined = undefined
+          let selectedProjectId: string | undefined
           if (projList.length > 0) {
             // Show project selector overlay
             const overlay = document.createElement('div')
@@ -800,7 +808,7 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
       const snapshot = await electron.storageSnapshot()
       const list = (snapshot && snapshot.sessions) || []
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mapped = (list as any[]).map((s: any, i: number) => ({
+      const mapped = (list as unknown[]).map((s: unknown, i: number) => ({
         id: String(s.id ?? s.session_id ?? 'session-' + i),
         title: String(s.title ?? 'Session ' + (i + 1)),
         projectId: s.project_id ?? s.projectId ?? undefined,
@@ -817,7 +825,7 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
       }))
       // Syn Code UI only shows syn-code harness sessions (not Syn Brain indexed sessions)
       // Use strict equality and coerce to string to avoid undefined/null passing through
-      const synCodeSessions = mapped.filter((s: any) => String(s.harness) === 'syn-code')
+      const synCodeSessions = mapped.filter((s: unknown) => String(s.harness) === 'syn-code')
       setSessions(synCodeSessions)
       if (synCodeSessions.length > 0 && !activeId()) {
         setActiveId(synCodeSessions[0].id)
@@ -1061,7 +1069,7 @@ function AgentCenterStage (props: { store: HarnessStore }) {
   const [trustLevel] = props.store.trustLevel
   const [effortLevel] = props.store.effortLevel
   const [activeModel, setActiveModel] = props.store.activeModel
-  const [activeProvider, setActiveProvider] = props.store.activeProvider
+  const [, setActiveProvider] = props.store.activeProvider
   const [providers] = props.store.providers
   const [models] = props.store.models
   const [theme] = props.store.theme
@@ -1156,7 +1164,6 @@ function ChatInputSection (props: { store: HarnessStore }) {
   const [activeId] = props.store.activeSessionId
   const [sessions, setSessions] = props.store.sessions
   const [trustLevel] = props.store.trustLevel
-  const [effortLevel] = props.store.effortLevel
   const [theme] = props.store.theme
   const [activeProvider, setActiveProvider] = props.store.activeProvider
   const [activeModel, setActiveModel] = props.store.activeModel
@@ -1238,7 +1245,7 @@ function ChatInputSection (props: { store: HarnessStore }) {
   h('textarea', {
     id: 'syn-harness-agent-chat-input',
     class: 'syn-harness-chat-input',
-    placeholder: "",
+    placeholder: '',
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault()
@@ -1267,7 +1274,6 @@ function ChatInputSection (props: { store: HarnessStore }) {
         // Find start of current line
         const lineStart = before.lastIndexOf('\n')
         const lineContent = before.slice(lineStart + 1)
-        const indent = lineContent.match(/^(\s*)/)?.[1] || ''
 
         // Ordered list: "1. ", "2. ", "1.text" → next number
         const orderedMatch = lineContent.match(/^(\s*)(\d+)\./)
@@ -1527,11 +1533,8 @@ function ModelsLeftPanel (props: { store: HarnessStore }) {
   const [activeProvider, setActiveProvider] = props.store.activeProvider
   const [providers] = props.store.providers
   const [models] = props.store.models
-  const electron = electronBridge()
 
   // Reactive effect: update context window when active model changes
-  const [ctxMax, setCtxMax] = props.store.ctxMax
-  const [ctxSegments, setCtxSegments] = props.store.ctxSegments
   createTrackedEffect(() => {
     const m = models().find(md => md.id === activeModel())
     if (m) applyModelCtx(m)
@@ -1781,8 +1784,8 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
           renderProviderDetail(pt)
         }
       },
-        h('img', { class: 'syn-harness-provider-type-logo', src: logoUrl, alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
-        h('span', { class: 'syn-harness-provider-type-badge' }, pt.name)))
+      h('img', { class: 'syn-harness-provider-type-logo', src: logoUrl, alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
+      h('span', { class: 'syn-harness-provider-type-badge' }, pt.name)))
     }
   }
 
@@ -1896,7 +1899,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
       onClick: async () => {
         try {
           if (electron && electron.synCodeModelsFetch) {
-            const result = await electron.synCodeModelsFetch(existing.id) as { ok?: boolean; models?: any[]; provider?: any; error?: string }
+            const result = await electron.synCodeModelsFetch(existing.id) as { ok?: boolean; models?: unknown[]; provider?: unknown; error?: string }
             const fetchedModels = Array.isArray(result.models) ? result.models : []
             if (result.ok && fetchedModels.length > 0) {
               // Replace models for this provider in local store (mirrors main.ts merge logic)
@@ -1930,7 +1933,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
           } else {
             showToast('Model fetch not available', 'warn')
           }
-        } catch (e: any) {
+        } catch (e: unknown) {
           showToast('Failed to fetch models: ' + (e?.message || String(e)), 'error')
         }
       }
@@ -2535,8 +2538,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
   // Re-render the graph whenever the theme changes so node labels and edges
   // update their colors immediately instead of requiring interaction.
   createTrackedEffect(() => {
-    const t = theme()
-    void t
+    theme()
     if (bvCtx) bvRenderGraph()
   })
 
@@ -2685,7 +2687,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
               onClick: () => {
                 const __typ3 = (window as unknown as { __typ3?: Typ3Api }).__typ3
                 if (__typ3 && typeof __typ3.openFileByPath === 'function') {
-                  ;(__typ3 as any).openFileByPath(f)
+                  ;(__typ3 as unknown).openFileByPath(f)
                 }
               }
             }
@@ -2826,7 +2828,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
                         const __typ3 = (window as unknown as { __typ3?: Typ3Api }).__typ3
                         if (__typ3 && typeof __typ3.openTab === 'function') {
                           const filePath = 'session://' + sid
-                          ;(__typ3 as any).openTab(filePath, content, title, 'md')
+                          ;(__typ3 as unknown).openTab(filePath, content, title, 'md')
                         }
                       }
                     }).catch((err: unknown) => {
@@ -3002,8 +3004,6 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
     }
     w = Math.max(w, 400)
     h = Math.max(h, 300)
-    const oldW = graphCanvasEl.width
-    const oldH = graphCanvasEl.height
     if (graphCanvasEl && (graphCanvasEl.width !== w || graphCanvasEl.height !== h)) {
       // Resize canvas without adjusting pan offset. Resizing the canvas should
       // show more/less of the same world, not shift the graph position.
@@ -3317,7 +3317,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
                 onClick: () => {
                   const __typ3 = (window as unknown as { __typ3?: Typ3Api }).__typ3
                   if (__typ3 && typeof __typ3.openFileByPath === 'function') {
-                    ;(__typ3 as any).openFileByPath(node.id)
+                    ;(__typ3 as unknown).openFileByPath(node.id)
                   }
                 }
               }
@@ -3446,11 +3446,11 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
   return el
 }
 
-  /* ── Typ3 Native Text Editor ───────────────────────────────────────── */
+/* ── Typ3 Native Text Editor ───────────────────────────────────────── */
 
-  /* ── Typ3 Format Registry ────────────────────────────────────────── */
+/* ── Typ3 Format Registry ────────────────────────────────────────── */
 
-  export type Typ3FormatCategory =
+export type Typ3FormatCategory =
     | 'code'
     | 'markup'
     | 'structured'
@@ -3461,68 +3461,68 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
 
   interface Typ3FormatInfo {
     category: Typ3FormatCategory
-    extensions: string[]        // e.g. ['.ts', '.tsx']
-    filenames: string[]         // exact filename matches (e.g. 'Dockerfile', '.env')
+    extensions: string[] // e.g. ['.ts', '.tsx']
+    filenames: string[] // exact filename matches (e.g. 'Dockerfile', '.env')
     mime: string
-    syntax: string | null       // syntax highlighter id (null = plain text)
+    syntax: string | null // syntax highlighter id (null = plain text)
     canPrettyPrint: boolean
     canValidate: boolean
     isBinary: boolean
-    isSensitive: boolean        // .env, secrets — show warning
+    isSensitive: boolean // .env, secrets — show warning
   }
 
-  // Format registry — keyed by lowercase extension (with leading dot)
-  const typ3FormatRegistry = new Map<string, Typ3FormatInfo>()
+// Format registry — keyed by lowercase extension (with leading dot)
+const typ3FormatRegistry = new Map<string, Typ3FormatInfo>()
 
-  function typ3RegisterFormat (ext: string, info: Typ3FormatInfo) {
-    typ3FormatRegistry.set(ext.toLowerCase(), info)
-  }
+function typ3RegisterFormat (ext: string, info: Typ3FormatInfo) {
+  typ3FormatRegistry.set(ext.toLowerCase(), info)
+}
 
-  // ── Code & Markup ──
-  typ3RegisterFormat('.ts',   { category: 'code', extensions: ['.ts'], filenames: [], mime: 'text/typescript', syntax: 'ts', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.tsx',  { category: 'code', extensions: ['.tsx'], filenames: [], mime: 'text/typescript', syntax: 'tsx', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.js',   { category: 'code', extensions: ['.js'], filenames: [], mime: 'text/javascript', syntax: 'js', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.jsx',  { category: 'code', extensions: ['.jsx'], filenames: [], mime: 'text/javascript', syntax: 'jsx', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.py',   { category: 'code', extensions: ['.py'], filenames: [], mime: 'text/x-python', syntax: 'py', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.rs',   { category: 'code', extensions: ['.rs'], filenames: [], mime: 'text/x-rust', syntax: 'rs', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.go',   { category: 'code', extensions: ['.go'], filenames: [], mime: 'text/x-go', syntax: 'go', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.java', { category: 'code', extensions: ['.java'], filenames: [], mime: 'text/x-java', syntax: 'java', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.c',    { category: 'code', extensions: ['.c'], filenames: [], mime: 'text/x-c', syntax: 'c', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.cpp',  { category: 'code', extensions: ['.cpp'], filenames: [], mime: 'text/x-c++', syntax: 'cpp', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.h',    { category: 'code', extensions: ['.h'], filenames: [], mime: 'text/x-c++hdr', syntax: 'cpp', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.cs',   { category: 'code', extensions: ['.cs'], filenames: [], mime: 'text/x-csharp', syntax: 'cs', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.rb',   { category: 'code', extensions: ['.rb'], filenames: [], mime: 'text/x-ruby', syntax: 'rb', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.php',  { category: 'code', extensions: ['.php'], filenames: [], mime: 'text/x-php', syntax: 'php', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.sh',   { category: 'code', extensions: ['.sh'], filenames: [], mime: 'application/x-sh', syntax: 'sh', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.ps1',  { category: 'code', extensions: ['.ps1'], filenames: [], mime: 'application/x-powershell', syntax: 'ps1', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.sql',  { category: 'code', extensions: ['.sql'], filenames: [], mime: 'application/sql', syntax: 'sql', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.html', { category: 'markup', extensions: ['.html'], filenames: [], mime: 'text/html', syntax: 'html', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.css',  { category: 'markup', extensions: ['.css'], filenames: [], mime: 'text/css', syntax: 'css', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.scss', { category: 'markup', extensions: ['.scss'], filenames: [], mime: 'text/x-scss', syntax: 'scss', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.svg',  { category: 'markup', extensions: ['.svg'], filenames: [], mime: 'image/svg+xml', syntax: 'xml', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.dockerfile', { category: 'code', extensions: [], filenames: ['dockerfile'], mime: 'text/x-dockerfile', syntax: 'dockerfile', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+// ── Code & Markup ──
+typ3RegisterFormat('.ts', { category: 'code', extensions: ['.ts'], filenames: [], mime: 'text/typescript', syntax: 'ts', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.tsx', { category: 'code', extensions: ['.tsx'], filenames: [], mime: 'text/typescript', syntax: 'tsx', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.js', { category: 'code', extensions: ['.js'], filenames: [], mime: 'text/javascript', syntax: 'js', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.jsx', { category: 'code', extensions: ['.jsx'], filenames: [], mime: 'text/javascript', syntax: 'jsx', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.py', { category: 'code', extensions: ['.py'], filenames: [], mime: 'text/x-python', syntax: 'py', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.rs', { category: 'code', extensions: ['.rs'], filenames: [], mime: 'text/x-rust', syntax: 'rs', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.go', { category: 'code', extensions: ['.go'], filenames: [], mime: 'text/x-go', syntax: 'go', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.java', { category: 'code', extensions: ['.java'], filenames: [], mime: 'text/x-java', syntax: 'java', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.c', { category: 'code', extensions: ['.c'], filenames: [], mime: 'text/x-c', syntax: 'c', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.cpp', { category: 'code', extensions: ['.cpp'], filenames: [], mime: 'text/x-c++', syntax: 'cpp', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.h', { category: 'code', extensions: ['.h'], filenames: [], mime: 'text/x-c++hdr', syntax: 'cpp', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.cs', { category: 'code', extensions: ['.cs'], filenames: [], mime: 'text/x-csharp', syntax: 'cs', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.rb', { category: 'code', extensions: ['.rb'], filenames: [], mime: 'text/x-ruby', syntax: 'rb', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.php', { category: 'code', extensions: ['.php'], filenames: [], mime: 'text/x-php', syntax: 'php', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.sh', { category: 'code', extensions: ['.sh'], filenames: [], mime: 'application/x-sh', syntax: 'sh', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.ps1', { category: 'code', extensions: ['.ps1'], filenames: [], mime: 'application/x-powershell', syntax: 'ps1', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.sql', { category: 'code', extensions: ['.sql'], filenames: [], mime: 'application/sql', syntax: 'sql', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.html', { category: 'markup', extensions: ['.html'], filenames: [], mime: 'text/html', syntax: 'html', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.css', { category: 'markup', extensions: ['.css'], filenames: [], mime: 'text/css', syntax: 'css', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.scss', { category: 'markup', extensions: ['.scss'], filenames: [], mime: 'text/x-scss', syntax: 'scss', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.svg', { category: 'markup', extensions: ['.svg'], filenames: [], mime: 'image/svg+xml', syntax: 'xml', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.dockerfile', { category: 'code', extensions: [], filenames: ['dockerfile'], mime: 'text/x-dockerfile', syntax: 'dockerfile', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
 
-  // ── Structured Data & Config ──
-  typ3RegisterFormat('.json',   { category: 'structured', extensions: ['.json'], filenames: [], mime: 'application/json', syntax: 'json', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.jsonc',  { category: 'structured', extensions: ['.jsonc'], filenames: [], mime: 'application/json', syntax: 'json', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.json5',  { category: 'structured', extensions: ['.json5'], filenames: [], mime: 'application/json', syntax: 'json', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.yaml',   { category: 'structured', extensions: ['.yaml'], filenames: [], mime: 'text/yaml', syntax: 'yaml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.yml',    { category: 'structured', extensions: ['.yml'], filenames: [], mime: 'text/yaml', syntax: 'yaml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.toml',   { category: 'structured', extensions: ['.toml'], filenames: [], mime: 'text/toml', syntax: 'toml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.xml',    { category: 'structured', extensions: ['.xml'], filenames: [], mime: 'application/xml', syntax: 'xml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.ini',    { category: 'structured', extensions: ['.ini'], filenames: [], mime: 'text/ini', syntax: 'ini', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.env',    { category: 'structured', extensions: ['.env'], filenames: ['.env'], mime: 'text/plain', syntax: 'env', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: true })
-  typ3RegisterFormat('.csv',    { category: 'structured', extensions: ['.csv'], filenames: [], mime: 'text/csv', syntax: 'csv', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.tsv',    { category: 'structured', extensions: ['.tsv'], filenames: [], mime: 'text/tab-separated-values', syntax: 'tsv', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+// ── Structured Data & Config ──
+typ3RegisterFormat('.json', { category: 'structured', extensions: ['.json'], filenames: [], mime: 'application/json', syntax: 'json', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.jsonc', { category: 'structured', extensions: ['.jsonc'], filenames: [], mime: 'application/json', syntax: 'json', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.json5', { category: 'structured', extensions: ['.json5'], filenames: [], mime: 'application/json', syntax: 'json', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.yaml', { category: 'structured', extensions: ['.yaml'], filenames: [], mime: 'text/yaml', syntax: 'yaml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.yml', { category: 'structured', extensions: ['.yml'], filenames: [], mime: 'text/yaml', syntax: 'yaml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.toml', { category: 'structured', extensions: ['.toml'], filenames: [], mime: 'text/toml', syntax: 'toml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.xml', { category: 'structured', extensions: ['.xml'], filenames: [], mime: 'application/xml', syntax: 'xml', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.ini', { category: 'structured', extensions: ['.ini'], filenames: [], mime: 'text/ini', syntax: 'ini', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.env', { category: 'structured', extensions: ['.env'], filenames: ['.env'], mime: 'text/plain', syntax: 'env', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: true })
+typ3RegisterFormat('.csv', { category: 'structured', extensions: ['.csv'], filenames: [], mime: 'text/csv', syntax: 'csv', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.tsv', { category: 'structured', extensions: ['.tsv'], filenames: [], mime: 'text/tab-separated-values', syntax: 'tsv', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
 
-  // ── Agent & Session / Memory Files ──
-  typ3RegisterFormat('.jsonl', { category: 'agent', extensions: ['.jsonl'], filenames: [], mime: 'application/jsonlines', syntax: 'jsonl', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
-  typ3RegisterFormat('.md',    { category: 'agent', extensions: ['.md'], filenames: ['agents.md', 'claude.md', 'cursorrules'], mime: 'text/markdown', syntax: 'md', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+// ── Agent & Session / Memory Files ──
+typ3RegisterFormat('.jsonl', { category: 'agent', extensions: ['.jsonl'], filenames: [], mime: 'application/jsonlines', syntax: 'jsonl', canPrettyPrint: true, canValidate: true, isBinary: false, isSensitive: false })
+typ3RegisterFormat('.md', { category: 'agent', extensions: ['.md'], filenames: ['agents.md', 'claude.md', 'cursorrules'], mime: 'text/markdown', syntax: 'md', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
 
-  // ── Plain Text ──
-  typ3RegisterFormat('.txt',   { category: 'text', extensions: ['.txt'], filenames: [], mime: 'text/plain', syntax: 'txt', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
+// ── Plain Text ──
+typ3RegisterFormat('.txt', { category: 'text', extensions: ['.txt'], filenames: [], mime: 'text/plain', syntax: 'txt', canPrettyPrint: false, canValidate: false, isBinary: false, isSensitive: false })
 
-  export interface Typ3File {
+export interface Typ3File {
     id: string
     path: string
     name: string
@@ -3544,748 +3544,652 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
     dirtyIds: Set<string>
   }
 
-  const typ3State: Typ3State = {
-    files: [],
-    activeTabId: null,
-    viewActive: false,
-    dirtyIds: new Set()
-  }
+const typ3State: Typ3State = {
+  files: [],
+  activeTabId: null,
+  viewActive: false,
+  dirtyIds: new Set()
+}
 
-  let typ3TabCounter = 0
+let typ3TabCounter = 0
 
-  function typ3NextId (): string {
-    return 'typ3-' + (++typ3TabCounter)
-  }
+function typ3NextId (): string {
+  return 'typ3-' + (++typ3TabCounter)
+}
 
-  function typ3FormatFromPath (path: string): { format: string; category: Typ3FormatCategory; info: Typ3FormatInfo } {
-    const lower = path.toLowerCase()
-    const baseName = lower.split(/[\\/]/).pop() || ''
+function typ3FormatFromPath (path: string): { format: string; category: Typ3FormatCategory; info: Typ3FormatInfo } {
+  const lower = path.toLowerCase()
+  const baseName = lower.split(/[\\/]/).pop() || ''
 
-    // Check exact filename matches first (Dockerfile, .env, AGENTS.md, etc.)
-    for (const [, info] of typ3FormatRegistry) {
-      for (const fn of info.filenames) {
-        if (baseName === fn.toLowerCase()) {
-          return { format: info.extensions[0] || info.mime.split('/').pop() || 'other', category: info.category, info }
-        }
+  // Check exact filename matches first (Dockerfile, .env, AGENTS.md, etc.)
+  for (const [, info] of typ3FormatRegistry) {
+    for (const fn of info.filenames) {
+      if (baseName === fn.toLowerCase()) {
+        return { format: info.extensions[0] || info.mime.split('/').pop() || 'other', category: info.category, info }
       }
     }
-
-    // Check extension matches
-    for (const [ext, info] of typ3FormatRegistry) {
-      if (lower.endsWith(ext)) {
-        return { format: ext.slice(1), category: info.category, info }
-      }
-    }
-
-    return { format: 'txt', category: 'text', info: typ3FormatRegistry.get('.txt')! }
   }
 
-  function typ3GetFormatInfo (format: string): Typ3FormatInfo | undefined {
-    for (const [, info] of typ3FormatRegistry) {
-      if (info.extensions.includes('.' + format.toLowerCase())) return info
-    }
-    return undefined
-  }
-
-  function typ3GetFileById (id: string): Typ3File | undefined {
-    return typ3State.files.find(f => f.id === id)
-  }
-
-  function typ3GetFileByPath (path: string): Typ3File | undefined {
-    return typ3State.files.find(f => f.path === path)
-  }
-
-  function typ3SetDirty (id: string, dirty: boolean) {
-    if (dirty) {
-      typ3State.dirtyIds.add(id)
-      const f = typ3GetFileById(id)
-      if (f) f.dirty = true
-    } else {
-      typ3State.dirtyIds.delete(id)
-      const f = typ3GetFileById(id)
-      if (f) f.dirty = false
-    }
-    typ3RenderTabs()
-  }
-
-  function typ3SetViewActive (active: boolean) {
-    typ3State.viewActive = active
-    const view = document.getElementById('typ3-view')
-    if (!view) return
-    if (active) {
-      view.classList.remove('typ3-view--hidden')
-      view.style.display = 'flex'
-      typ3RenderTabs()
-      typ3RenderEditor()
-    } else {
-      view.classList.add('typ3-view--hidden')
-      view.style.display = 'none'
+  // Check extension matches
+  for (const [ext, info] of typ3FormatRegistry) {
+    if (lower.endsWith(ext)) {
+      return { format: ext.slice(1), category: info.category, info }
     }
   }
 
-  function typ3OpenTab (filePath: string, content: string, name?: string, format?: string) {
-    const existing = typ3GetFileByPath(filePath)
-    if (existing) {
-      typ3SwitchTab(existing.id)
-      return
-    }
-    const id = typ3NextId()
-    const fileName = name || filePath.split(/[\\/]/).pop() || 'Untitled'
-    const detected = format
-      ? { format, category: 'text' as Typ3FormatCategory, info: typ3GetFormatInfo(format) }
-      : typ3FormatFromPath(filePath)
-    const crlf = content.includes('\r\n')
-    const info = detected.info
-    const file: Typ3File = {
-      id,
-      path: filePath,
-      name: fileName,
-      content,
-      dirty: false,
-      format: detected.format,
-      category: detected.category,
-      encoding: 'utf8',
-      lineEndings: crlf ? 'crlf' : 'lf',
-      size: new TextEncoder().encode(content).length,
-      isBinary: info ? info.isBinary : false,
-      isSensitive: info ? info.isSensitive : false
-    }
-    typ3State.files.push(file)
-    typ3State.activeTabId = id
+  return { format: 'txt', category: 'text', info: typ3FormatRegistry.get('.txt')! }
+}
+
+function typ3GetFormatInfo (format: string): Typ3FormatInfo | undefined {
+  for (const [, info] of typ3FormatRegistry) {
+    if (info.extensions.includes('.' + format.toLowerCase())) return info
+  }
+  return undefined
+}
+
+function typ3GetFileById (id: string): Typ3File | undefined {
+  return typ3State.files.find(f => f.id === id)
+}
+
+function typ3GetFileByPath (path: string): Typ3File | undefined {
+  return typ3State.files.find(f => f.path === path)
+}
+
+function typ3SetDirty (id: string, dirty: boolean) {
+  if (dirty) {
+    typ3State.dirtyIds.add(id)
+    const f = typ3GetFileById(id)
+    if (f) f.dirty = true
+  } else {
+    typ3State.dirtyIds.delete(id)
+    const f = typ3GetFileById(id)
+    if (f) f.dirty = false
+  }
+  typ3RenderTabs()
+}
+
+function typ3SetViewActive (active: boolean) {
+  typ3State.viewActive = active
+  const view = document.getElementById('typ3-view')
+  if (!view) return
+  if (active) {
+    view.classList.remove('typ3-view--hidden')
+    view.style.display = 'flex'
     typ3RenderTabs()
     typ3RenderEditor()
+  } else {
+    view.classList.add('typ3-view--hidden')
+    view.style.display = 'none'
   }
+}
 
-  function typ3SwitchTab (tabId: string) {
-    typ3State.activeTabId = tabId
-    typ3RenderTabs()
-    typ3RenderEditor()
+function typ3OpenTab (filePath: string, content: string, name?: string, format?: string) {
+  const existing = typ3GetFileByPath(filePath)
+  if (existing) {
+    typ3SwitchTab(existing.id)
+    return
   }
-
-  function typ3CloseTab (tabId: string) {
-    const idx = typ3State.files.findIndex(f => f.id === tabId)
-    if (idx === -1) return
-    typ3State.files.splice(idx, 1)
-    if (typ3State.activeTabId === tabId) {
-      typ3State.activeTabId = typ3State.files.length > 0 ? typ3State.files[0].id : null
-    }
-    typ3State.dirtyIds.delete(tabId)
-    typ3RenderTabs()
-    typ3RenderEditor()
+  const id = typ3NextId()
+  const fileName = name || filePath.split(/[\\/]/).pop() || 'Untitled'
+  const detected = format
+    ? { format, category: 'text' as Typ3FormatCategory, info: typ3GetFormatInfo(format) }
+    : typ3FormatFromPath(filePath)
+  const crlf = content.includes('\r\n')
+  const info = detected.info
+  const file: Typ3File = {
+    id,
+    path: filePath,
+    name: fileName,
+    content,
+    dirty: false,
+    format: detected.format,
+    category: detected.category,
+    encoding: 'utf8',
+    lineEndings: crlf ? 'crlf' : 'lf',
+    size: new TextEncoder().encode(content).length,
+    isBinary: info ? info.isBinary : false,
+    isSensitive: info ? info.isSensitive : false
   }
+  typ3State.files.push(file)
+  typ3State.activeTabId = id
+  typ3RenderTabs()
+  typ3RenderEditor()
+}
 
-  function typ3IsDirty (tabId: string): boolean {
-    return typ3State.dirtyIds.has(tabId)
+function typ3SwitchTab (tabId: string) {
+  typ3State.activeTabId = tabId
+  typ3RenderTabs()
+  typ3RenderEditor()
+}
+
+function typ3CloseTab (tabId: string) {
+  const idx = typ3State.files.findIndex(f => f.id === tabId)
+  if (idx === -1) return
+  typ3State.files.splice(idx, 1)
+  if (typ3State.activeTabId === tabId) {
+    typ3State.activeTabId = typ3State.files.length > 0 ? typ3State.files[0].id : null
   }
+  typ3State.dirtyIds.delete(tabId)
+  typ3RenderTabs()
+  typ3RenderEditor()
+}
 
-  function typ3RenderTabs () {
-    const container = document.getElementById('typ3-tab-bar')
-    if (!container) return
-    container.innerHTML = ''
-    if (typ3State.files.length === 0) return
+function typ3IsDirty (tabId: string): boolean {
+  return typ3State.dirtyIds.has(tabId)
+}
 
-    const doc = document
-    for (const file of typ3State.files) {
-      const tab = doc.createElement('div')
-      tab.className = 'typ3-tab' + (file.id === typ3State.activeTabId ? ' typ3-tab-active' : '')
-      tab.dataset.tabId = file.id
-      tab.dataset.path = file.path
+function typ3RenderTabs () {
+  const container = document.getElementById('typ3-tab-bar')
+  if (!container) return
+  container.innerHTML = ''
+  if (typ3State.files.length === 0) return
 
-      const label = doc.createElement('span')
-      label.className = 'typ3-tab-label'
-      label.textContent = file.name + (typ3IsDirty(file.id) ? ' ●' : '')
+  const doc = document
+  for (const file of typ3State.files) {
+    const tab = doc.createElement('div')
+    tab.className = 'typ3-tab' + (file.id === typ3State.activeTabId ? ' typ3-tab-active' : '')
+    tab.dataset.tabId = file.id
+    tab.dataset.path = file.path
 
-      const closeBtn = doc.createElement('button')
-      closeBtn.className = 'typ3-tab-close'
-      closeBtn.type = 'button'
-      closeBtn.setAttribute('aria-label', 'Close ' + file.name)
-      closeBtn.textContent = '×'
+    const label = doc.createElement('span')
+    label.className = 'typ3-tab-label'
+    label.textContent = file.name + (typ3IsDirty(file.id) ? ' ●' : '')
 
-      // Click on tab body switches tabs (unless clicking the close button)
-      tab.addEventListener('click', (e: MouseEvent) => {
-        if ((e.target as Element).closest('.typ3-tab-close')) return
-        typ3SwitchTab(file.id)
-      })
+    const closeBtn = doc.createElement('button')
+    closeBtn.className = 'typ3-tab-close'
+    closeBtn.type = 'button'
+    closeBtn.setAttribute('aria-label', 'Close ' + file.name)
+    closeBtn.textContent = '×'
 
-      // Close button: stop propagation so parent tab click does not fire
-      closeBtn.addEventListener('click', (e: MouseEvent) => {
-        e.stopImmediatePropagation()
-        e.preventDefault()
-        typ3CloseTab(file.id)
-      })
-
-      tab.appendChild(label)
-      tab.appendChild(closeBtn)
-      container.appendChild(tab)
-    }
-  }
-
-  function typ3RenderEditor () {
-    const editor = document.getElementById('typ3-editor-content') as HTMLTextAreaElement | null
-    const highlightLayer = document.getElementById('typ3-highlight-layer') as HTMLDivElement | null
-    const active = typ3State.activeTabId ? typ3GetFileById(typ3State.activeTabId) : undefined
-    if (!editor) return
-    if (active) {
-      editor.value = active.content
-      editor.disabled = false
-      editor.focus()
-      // Syntax highlight
-      const info = typ3GetFormatInfo(active.format)
-      const syntax = info ? info.syntax : null
-      if (highlightLayer) highlightLayer.innerHTML = typ3Highlight(active.content, syntax)
-      // Show sensitive file warning
-      const sensEl = document.getElementById('typ3-status-sensitive') as HTMLSpanElement | null
-      if (sensEl) {
-        if (active.isSensitive) {
-          sensEl.textContent = '⚠ Sensitive file — secrets may be exposed'
-          sensEl.style.display = 'inline'
-        } else {
-          sensEl.style.display = 'none'
-        }
-      }
-      // Status bar
-      const statusText = document.getElementById('typ3-status-text') as HTMLSpanElement | null
-      const statusFormat = document.getElementById('typ3-status-format') as HTMLSpanElement | null
-      const statusEncoding = document.getElementById('typ3-status-encoding') as HTMLSpanElement | null
-      const statusLineEndings = document.getElementById('typ3-status-lineendings') as HTMLSpanElement | null
-      const statusSize = document.getElementById('typ3-status-size') as HTMLSpanElement | null
-      if (statusText) statusText.textContent = active.name
-      if (statusFormat) statusFormat.textContent = active.format.toUpperCase() + ' · ' + active.category
-      if (statusEncoding) statusEncoding.textContent = active.encoding
-      if (statusLineEndings) statusLineEndings.textContent = active.lineEndings.toUpperCase()
-      if (statusSize) statusSize.textContent = (active.size / 1024).toFixed(2) + ' KB'
-    } else {
-      editor.value = ''
-      editor.disabled = true
-      if (highlightLayer) highlightLayer.innerHTML = ''
-      const sensEl = document.getElementById('typ3-status-sensitive') as HTMLSpanElement | null
-      if (sensEl) sensEl.style.display = 'none'
-    }
-  }
-
-  async function typ3ReadFile (filePath: string): Promise<string | null> {
-    const electron = electronBridge()
-    if (!electron || !electron.typ3ReadFile) return null
-    try {
-      const result = await electron.typ3ReadFile(filePath) as { ok?: boolean; content?: string; error?: string }
-      if (result.ok && result.content !== undefined) return result.content
-      return null
-    } catch {
-      return null
-    }
-  }
-
-  /* ── Syntax Highlighting ───────────────────────────────────────────── */
-
-  function typ3EscapeHtml (text: string): string {
-    return text.replace(/[&<>"']/g, (c) => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;'
-    } as Record<string, string>)[c] || c)
-  }
-
-  // Simple regex-based syntax highlighters per language
-  function typ3Highlight (content: string, syntax: string | null): string {
-    if (!syntax || syntax === 'txt') {
-      return '<pre class="typ3-hl-plain"><code>' + typ3EscapeHtml(content) + '</code></pre>'
-    }
-    const lines = content.split('\n')
-    const html: string[] = []
-    for (const line of lines) {
-      html.push(typ3HighlightLine(line, syntax))
-    }
-    return '<pre class="typ3-hl-wrap"><code>' + html.join('') + '</code></pre>'
-  }
-
-  /* --- JavaScript / TypeScript --- */
-  function typ3HighlightJsTs (line: string): string {
-    return line
-      // Keywords
-      .replace(/\b(let|const|var|function|return|if|else|for|while|do|switch|case|break|continue|try|catch|throw|class|extends|import|export|from|async|await|new|this|super|typeof|instanceof|in|of|default|static|get|set|async|yield)\b/g, '<span class="hl-kw">$1</span>')
-      // Types (TS)
-      .replace(/\b(string|number|boolean|void|null|undefined|any|unknown|never|object|Array|Promise|symbol|bigint)\b/g, '<span class="hl-type">$1</span>')
-      // Strings
-      .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-      // Numbers
-      .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-      // Comments
-      .replace(/(\/\/.*|\/\*[\s\S]*?\*\/)/g, '<span class="hl-comment">$1</span>')
-      // Function calls
-      .replace(/\b([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(/g, '<span class="hl-func">$1</span>(')
-  }
-
-  /* --- Python --- */
-  function typ3HighlightPy (line: string): string {
-    return line
-      .replace(/\b(def|class|return|if|elif|else|for|while|try|except|finally|with|as|import|from|and|or|not|in|is|None|True|False|lambda|yield|global|nonlocal|pass|break|continue|raise|assert|del|async|await)\b/g, '<span class="hl-kw">$1</span>')
-      .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-      .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-      .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-  }
-
-  /* --- HTML --- */
-  function typ3HighlightHtml (line: string): string {
-    return line
-      .replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)(\/?)>/g, '<span class="hl-tag">&lt;$1$2$3&gt;</span>')
-      .replace(/<([a-zA-Z][a-zA-Z0-9]*)(\s[^>]*)?>/g, '<span class="hl-tag">&lt;$1</span>$2<span class="hl-tag">&gt;</span>')
-      .replace(/([a-zA-Z-]+)=/g, '<span class="hl-attr">$1</span>=')
-  }
-
-  /* --- CSS / SCSS --- */
-  function typ3HighlightCss (line: string): string {
-    return line
-      .replace(/([.#][a-zA-Z0-9_-]+)/g, '<span class="hl-selector">$1</span>')
-      .replace(/([a-zA-Z-]+)\s*:/g, '<span class="hl-prop">$1</span>:')
-      .replace(/:\s*([^;}]+);?/g, ': <span class="hl-val">$1</span>;?')
-      .replace(/\{|\}/g, '<span class="hl-brace">$&</span>')
-      .replace(/\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
-  }
-
-  /* --- JSON --- */
-  function typ3HighlightJson (line: string): string {
-    return line
-      .replace(/"([^"\\]*(?:\\.[^"\\]*)*)"\s*:/g, '<span class="hl-key">"$1"</span>:')
-      .replace(/"([^"\\]*(?:\\.[^"\\]*)*)"/g, '<span class="hl-str">"$1"</span>')
-      .replace(/\b(true|false|null)\b/g, '<span class="hl-bool">$1</span>')
-      .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-      .replace(/[\[\]{}:,]/g, '<span class="hl-punct">$&</span>')
-  }
-
-  /* --- YAML --- */
-  function typ3HighlightYaml (line: string): string {
-    return line
-      .replace(/^(\s*[-])/g, '<span class="hl-punct">$1</span>')
-      .replace(/^(\s*[a-zA-Z0-9_-]+)\s*:/g, '<span class="hl-key">$1</span>:')
-      .replace(/:\s*(.+)$/g, ': <span class="hl-val">$1</span>')
-      .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-  }
-
-  /* --- XML --- */
-  function typ3HighlightXml (line: string): string {
-    return line
-      .replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)(\/?)>/g, '<span class="hl-tag">&lt;$1$2$3&gt;</span>')
-      .replace(/([a-zA-Z-]+)=/g, '<span class="hl-attr">$1</span>=')
-  }
-
-  /* --- SQL --- */
-  function typ3HighlightSql (line: string): string {
-    return line
-      .replace(/\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|DELETE|CREATE|TABLE|DROP|ALTER|ADD|INDEX|JOIN|LEFT|RIGHT|INNER|OUTER|ON|GROUP|BY|ORDER|HAVING|LIMIT|AND|OR|NOT|IN|LIAS|AS|SET|INTO)\b/gi, '<span class="hl-kw">$1</span>')
-      .replace(/'[^']*'/g, '<span class="hl-str">$&</span>')
-      .replace(/--.*/g, '<span class="hl-comment">$&</span>')
-  }
-
-  /* --- Shell --- */
-  function typ3HighlightSh (line: string): string {
-    return line
-      .replace(/\b(if|then|else|elif|fi|for|while|do|done|case|esac|function|return|echo|export|source|cd|pwd|ls|mkdir|rm|cp|mv|grep|find|sed|awk|chmod|chown|sudo|apt|yum|dnf|brew|pip|npm|node|python|ruby|git)\b/g, '<span class="hl-kw">$1</span>')
-      .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-      .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-  }
-
-  /* --- Markdown --- */
-  function typ3HighlightMd (line: string): string {
-    return line
-      .replace(/(#{1,6})\s+/g, '<span class="hl-h">$1</span> ')
-      .replace(/\*\*([^*]+)\*\*/g, '<span class="hl-bold">$&</span>')
-      .replace(/\*([^*]+)\*/g, '<span class="hl-italic">$&</span>')
-      .replace(/`([^`]+)`/g, '<span class="hl-code">$&</span>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<span class="hl-link">$&</span>')
-      .replace(/^(\s*[-*+])\s+/g, '<span class="hl-list">$1</span> ')
-      .replace(/^(\s*\d+\.)\s+/g, '<span class="hl-list">$1</span> ')
-  }
-
-  /* --- Rust --- */
-    function typ3HighlightRs (line: string): string {
-      return line
-        .replace(/\b(fn|let|mut|const|static|if|else|for|while|loop|break|continue|return|match|struct|enum|trait|impl|pub|priv|use|crate|mod|self|super|as|where|async|await|move|box|unsafe|dyn|const|fn|type|sizeof|alignof)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/\/\/.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- Go --- */
-    function typ3HighlightGo (line: string): string {
-      return line
-        .replace(/\b(func|var|const|type|struct|interface|if|else|for|range|switch|case|default|return|break|continue|go|gofunc|defer|select|map|chan|import|package|nil|true|false)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/\/\/.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- Java --- */
-    function typ3HighlightJava (line: string): string {
-      return line
-        .replace(/\b(class|public|private|protected|static|void|int|long|double|float|boolean|char|byte|short|if|else|for|while|do|switch|case|break|continue|return|new|try|catch|throw|throws|finally|import|package|extends|implements|interface|enum|abstract|synchronized|volatile|transient|instanceof|null|true|false|this|super)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- C / C++ --- */
-    function typ3HighlightCpp (line: string): string {
-      return line
-        .replace(/\b(int|char|float|double|void|bool|long|short|unsigned|signed|struct|class|if|else|for|while|do|switch|case|break|continue|return|new|delete|try|catch|throw|const|static|extern|inline|virtual|public|private|protected|template|typename|namespace|using|nullptr|true|false|include|define|ifndef|endif)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- C# --- */
-    function typ3HighlightCs (line: string): string {
-      return line
-        .replace(/\b(class|public|private|protected|static|void|int|long|double|float|bool|char|byte|short|if|else|for|foreach|while|do|switch|case|break|continue|return|new|try|catch|throw|finally|using|namespace|interface|enum|struct|abstract|virtual|override|sealed|partial|async|await|async|event|delegate|is|as|null|true|false|this|base)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- Ruby --- */
-    function typ3HighlightRb (line: string): string {
-      return line
-        .replace(/\b(def|class|module|if|else|elsif|unless|for|while|until|do|break|next|return|yield|begin|rescue|ensure|end|require|include|extend|attr_reader|attr_writer|attr_accessor|public|private|protected|super|self|nil|true|false)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- PHP --- */
-    function typ3HighlightPhp (line: string): string {
-      return line
-        .replace(/\b(function|class|public|private|protected|static|void|int|string|bool|array|if|else|elseif|for|foreach|while|do|switch|case|break|continue|return|new|try|catch|throw|finally|use|namespace|interface|extends|implements|abstract|final|const|global|var|isset|unset|empty|echo|print|die|exit|null|true|false|this|self|parent|self)\b/g, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- PowerShell --- */
-    function typ3HighlightPs1 (line: string): string {
-      return line
-        .replace(/\b(function|param|begin|process|end|if|else|elseif|for|foreach|while|do|until|switch|break|continue|return|throw|try|catch|finally|using|module|import|export|new|set|get|remove|copy|move|write|out|select|where|group|sort|measure|invoke|foreach-object|where-object)\b/gi, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
-        .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- Dockerfile --- */
-    function typ3HighlightDockerfile (line: string): string {
-      return line
-        .replace(/^(FROM|RUN|CMD|LABEL|EXPOSE|ENV|ARG|COPY|ADD|ENTRYPOINT|VOLUME|USER|WORKDIR|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\b/gi, '<span class="hl-kw">$1</span>')
-        .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
-        .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- INI --- */
-    function typ3HighlightIni (line: string): string {
-      return line
-        .replace(/^(\[.*?\])$/g, '<span class="hl-h">$1</span>')
-        .replace(/^(\s*[a-zA-Z0-9_-]+)\s*=/g, '<span class="hl-key">$1</span>=')
-        .replace(/=.*$/g, '= <span class="hl-val">$&</span>')
-        .replace(/;.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- .env --- */
-    function typ3HighlightEnv (line: string): string {
-      return line
-        .replace(/^(\s*[a-zA-Z0-9_-]+)\s*=/g, '<span class="hl-key">$1</span>=')
-        .replace(/=.*$/g, '= <span class="hl-val">$&</span>')
-        .replace(/#.*/g, '<span class="hl-comment">$&</span>')
-    }
-
-    /* --- CSV / TSV --- */
-    function typ3HighlightCsv (line: string): string {
-      return line
-        .replace(/(,|\t)/g, '<span class="hl-punct">$1</span>')
-        .replace(/(^[^,\t]*)/g, '<span class="hl-str">$1</span>')
-    }
-
-    /* --- JSONL --- */
-    function typ3HighlightJsonl (line: string): string {
-      try {
-        JSON.parse(line)
-        return '<span class="hl-str">' + typ3EscapeHtml(line) + '</span>'
-      } catch {
-        return '<span class="hl-comment">' + typ3EscapeHtml(line) + '</span>'
-      }
-    }
-
-    /* --- Dispatch to highlighters --- */
-    function typ3HighlightLine (line: string, syntax: string): string {
-      const esc = typ3EscapeHtml(line)
-      switch (syntax) {
-        case 'js':
-        case 'jsx':
-        case 'ts':
-        case 'tsx':
-          return typ3HighlightJsTs(esc)
-        case 'py':
-          return typ3HighlightPy(esc)
-        case 'html':
-          return typ3HighlightHtml(esc)
-        case 'css':
-        case 'scss':
-          return typ3HighlightCss(esc)
-        case 'json':
-        case 'jsonc':
-        case 'json5':
-          return typ3HighlightJson(esc)
-        case 'yaml':
-        case 'yml':
-          return typ3HighlightYaml(esc)
-        case 'xml':
-          return typ3HighlightXml(esc)
-        case 'sql':
-          return typ3HighlightSql(esc)
-        case 'sh':
-          return typ3HighlightSh(esc)
-        case 'md':
-          return typ3HighlightMd(esc)
-        case 'rs':
-          return typ3HighlightRs(esc)
-        case 'go':
-          return typ3HighlightGo(esc)
-        case 'java':
-          return typ3HighlightJava(esc)
-        case 'c':
-        case 'cpp':
-        case 'h':
-          return typ3HighlightCpp(esc)
-        case 'cs':
-          return typ3HighlightCs(esc)
-        case 'rb':
-          return typ3HighlightRb(esc)
-        case 'php':
-          return typ3HighlightPhp(esc)
-        case 'ps1':
-          return typ3HighlightPs1(esc)
-        case 'dockerfile':
-          return typ3HighlightDockerfile(esc)
-        case 'ini':
-          return typ3HighlightIni(esc)
-        case 'env':
-          return typ3HighlightEnv(esc)
-        case 'csv':
-        case 'tsv':
-          return typ3HighlightCsv(esc)
-        case 'jsonl':
-          return typ3HighlightJsonl(esc)
-        default:
-          return esc
-      }
-    }
-
-    /* ── Pretty-Print / Validation ─────────────────────────────────────── */
-
-  function typ3PrettyPrint (content: string, syntax: string | null): { formatted: string; valid: boolean; error?: string } {
-    if (!syntax) return { formatted: content, valid: true }
-    try {
-      switch (syntax) {
-        case 'json':
-        case 'jsonc':
-        case 'json5': {
-          // Strip comments for JSONC/JSON5
-          let cleaned = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
-          const parsed = JSON.parse(cleaned)
-          return { formatted: JSON.stringify(parsed, null, 2), valid: true }
-        }
-        case 'xml': {
-          // Basic XML pretty print
-          let formatted = content
-            .replace(/>\s*</g, '><')
-            .replace(/(<[^>]+>)(\s*)/g, '$1\n')
-            .replace(/\n+/g, '\n')
-          return { formatted, valid: true }
-        }
-        case 'yaml':
-        case 'yml':
-        case 'toml': {
-          // Basic pretty print: keep as-is, just ensure valid structure indicator
-          // YAML/TOML are already human-readable; no transformation needed
-          return { formatted: content, valid: true }
-        }
-        default:
-          return { formatted: content, valid: true }
-      }
-    } catch (e) {
-      return { formatted: content, valid: false, error: (e as Error).message }
-    }
-  }
-
-  function typ3ValidateJsonl (content: string): { valid: boolean; errors: { line: number; message: string }[] } {
-    const errors: { line: number; message: string }[] = []
-    const lines = content.split('\n')
-    lines.forEach((line, i) => {
-      const trimmed = line.trim()
-      if (!trimmed) return
-      try {
-        JSON.parse(trimmed)
-      } catch {
-        errors.push({ line: i + 1, message: 'Invalid JSON' })
-      }
+    // Click on tab body switches tabs (unless clicking the close button)
+    tab.addEventListener('click', (e: MouseEvent) => {
+      if ((e.target as Element).closest('.typ3-tab-close')) return
+      typ3SwitchTab(file.id)
     })
-    return { valid: errors.length === 0, errors }
+
+    // Close button: stop propagation so parent tab click does not fire
+    closeBtn.addEventListener('click', (e: MouseEvent) => {
+      e.stopImmediatePropagation()
+      e.preventDefault()
+      typ3CloseTab(file.id)
+    })
+
+    tab.appendChild(label)
+    tab.appendChild(closeBtn)
+    container.appendChild(tab)
   }
+}
 
-  /* ── Binary detection & secret masking ─────────────────────────────── */
-
-  function typ3DetectBinary (content: string): boolean {
-    // A file is considered binary if it contains null bytes or a high ratio
-    // of non-printable control characters (excluding common whitespace).
-    if (content.includes('\0')) return true
-    const sample = content.slice(0, 8192)
-    let nonPrintable = 0
-    for (let i = 0; i < sample.length; i++) {
-      const ch = sample.charCodeAt(i)
-      if (ch < 9 && ch !== 0) return true                     // control chars below tab
-      if (ch > 13 && ch < 32) nonPrintable++                  // other control chars
+function typ3RenderEditor () {
+  const editor = document.getElementById('typ3-editor-content') as HTMLTextAreaElement | null
+  const highlightLayer = document.getElementById('typ3-highlight-layer') as HTMLDivElement | null
+  const active = typ3State.activeTabId ? typ3GetFileById(typ3State.activeTabId) : undefined
+  if (!editor) return
+  if (active) {
+    editor.value = active.content
+    editor.disabled = false
+    editor.focus()
+    // Syntax highlight
+    const info = typ3GetFormatInfo(active.format)
+    const syntax = info ? info.syntax : null
+    if (highlightLayer) highlightLayer.innerHTML = typ3Highlight(active.content, syntax)
+    // Show sensitive file warning
+    const sensEl = document.getElementById('typ3-status-sensitive') as HTMLSpanElement | null
+    if (sensEl) {
+      if (active.isSensitive) {
+        sensEl.textContent = '⚠ Sensitive file — secrets may be exposed'
+        sensEl.style.display = 'inline'
+      } else {
+        sensEl.style.display = 'none'
+      }
     }
-    return sample.length > 0 && nonPrintable / sample.length > 0.30
+    // Status bar
+    const statusText = document.getElementById('typ3-status-text') as HTMLSpanElement | null
+    const statusFormat = document.getElementById('typ3-status-format') as HTMLSpanElement | null
+    const statusEncoding = document.getElementById('typ3-status-encoding') as HTMLSpanElement | null
+    const statusLineEndings = document.getElementById('typ3-status-lineendings') as HTMLSpanElement | null
+    const statusSize = document.getElementById('typ3-status-size') as HTMLSpanElement | null
+    if (statusText) statusText.textContent = active.name
+    if (statusFormat) statusFormat.textContent = active.format.toUpperCase() + ' · ' + active.category
+    if (statusEncoding) statusEncoding.textContent = active.encoding
+    if (statusLineEndings) statusLineEndings.textContent = active.lineEndings.toUpperCase()
+    if (statusSize) statusSize.textContent = (active.size / 1024).toFixed(2) + ' KB'
+  } else {
+    editor.value = ''
+    editor.disabled = true
+    if (highlightLayer) highlightLayer.innerHTML = ''
+    const sensEl = document.getElementById('typ3-status-sensitive') as HTMLSpanElement | null
+    if (sensEl) sensEl.style.display = 'none'
   }
+}
 
-  const TYP3_SECRET_PATTERNS = [
-    /(API_KEY|APIKEY|API_SECRET|SECRET|PASSWORD|PASSWD|PWD|TOKEN|AUTH|CREDENTIAL|PRIVATE_KEY|ACCESS_KEY|SECRET_KEY)\s*[:=]\s*(\S+)/gi,
-    /(sk-|pk-|ghp_|github_|glpat-|xoxb-|xoxp-|xoxc-|xoxz-|AIza|ya29\.)[\w-]{10,}/gi,
-  ]
-
-  function typ3MaskSecrets (content: string): string {
-    let masked = content
-    for (const re of TYP3_SECRET_PATTERNS) {
-      masked = masked.replace(re, (match, key, value) => {
-        const visible = value.length > 4 ? value.slice(0, 4) + '••••••••' : '••••••••'
-        return key + '= ' + visible
-      })
-    }
-    return masked
+async function typ3ReadFile (filePath: string): Promise<string | null> {
+  const electron = electronBridge()
+  if (!electron || !electron.typ3ReadFile) return null
+  try {
+    const result = await electron.typ3ReadFile(filePath) as { ok?: boolean; content?: string; error?: string }
+    if (result.ok && result.content !== undefined) return result.content
+    return null
+  } catch {
+    return null
   }
+}
 
-  async function typ3SaveFile (filePath: string, content: string): Promise<boolean> {
-    const electron = electronBridge()
-    if (!electron || !electron.typ3SaveFile) return false
-    try {
-      const result = await electron.typ3SaveFile(filePath, content) as { ok?: boolean; error?: string }
-      return result.ok === true
-    } catch {
-      return false
-    }
+/* ── Syntax Highlighting ───────────────────────────────────────────── */
+
+function typ3EscapeHtml (text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    '\'': '&#39;'
+  } as Record<string, string>)[c] || c)
+}
+
+// Simple regex-based syntax highlighters per language
+function typ3Highlight (content: string, syntax: string | null): string {
+  if (!syntax || syntax === 'txt') {
+    return '<pre class="typ3-hl-plain"><code>' + typ3EscapeHtml(content) + '</code></pre>'
   }
-
-  async function typ3SaveFileAs (filePath: string, content: string): Promise<string | null> {
-    const electron = electronBridge()
-    if (!electron || !electron.typ3SaveFileAs) return null
-    try {
-      const result = await electron.typ3SaveFileAs(filePath, content) as { ok?: boolean; path?: string; canceled?: boolean; error?: string }
-      if (result.ok && result.path) return result.path
-      return null
-    } catch {
-      return null
-    }
+  const lines = content.split('\n')
+  const html: string[] = []
+  for (const line of lines) {
+    html.push(typ3HighlightLine(line, syntax))
   }
+  return '<pre class="typ3-hl-wrap"><code>' + html.join('') + '</code></pre>'
+}
 
-  async function typ3OpenFolderDialog (defaultPath?: string): Promise<string | null> {
-    const electron = electronBridge()
-    if (!electron || !electron.typ3OpenFolderDialog) return null
-    try {
-      const result = await electron.typ3OpenFolderDialog(defaultPath) as { ok?: boolean; path?: string; canceled?: boolean; error?: string }
-      if (result.ok && result.path) return result.path
-      return null
-    } catch {
-      return null
-    }
+/* --- JavaScript / TypeScript --- */
+function typ3HighlightJsTs (line: string): string {
+  return line
+  // Keywords
+    .replace(/\b(let|const|var|function|return|if|else|for|while|do|switch|case|break|continue|try|catch|throw|class|extends|import|export|from|async|await|new|this|super|typeof|instanceof|in|of|default|static|get|set|async|yield)\b/g, '<span class="hl-kw">$1</span>')
+  // Types (TS)
+    .replace(/\b(string|number|boolean|void|null|undefined|any|unknown|never|object|Array|Promise|symbol|bigint)\b/g, '<span class="hl-type">$1</span>')
+  // Strings
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+  // Numbers
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+  // Comments
+    .replace(/(\/\/.*|\/\*[\s\S]*?\*\/)/g, '<span class="hl-comment">$1</span>')
+  // Function calls
+    .replace(/\b([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(/g, '<span class="hl-func">$1</span>(')
+}
+
+/* --- Python --- */
+function typ3HighlightPy (line: string): string {
+  return line
+    .replace(/\b(def|class|return|if|elif|else|for|while|try|except|finally|with|as|import|from|and|or|not|in|is|None|True|False|lambda|yield|global|nonlocal|pass|break|continue|raise|assert|del|async|await)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- HTML --- */
+function typ3HighlightHtml (line: string): string {
+  return line
+    .replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)(\/?)>/g, '<span class="hl-tag">&lt;$1$2$3&gt;</span>')
+    .replace(/<([a-zA-Z][a-zA-Z0-9]*)(\s[^>]*)?>/g, '<span class="hl-tag">&lt;$1</span>$2<span class="hl-tag">&gt;</span>')
+    .replace(/([a-zA-Z-]+)=/g, '<span class="hl-attr">$1</span>=')
+}
+
+/* --- CSS / SCSS --- */
+function typ3HighlightCss (line: string): string {
+  return line
+    .replace(/([.#][a-zA-Z0-9_-]+)/g, '<span class="hl-selector">$1</span>')
+    .replace(/([a-zA-Z-]+)\s*:/g, '<span class="hl-prop">$1</span>:')
+    .replace(/:\s*([^;}]+);?/g, ': <span class="hl-val">$1</span>;?')
+    .replace(/\{|\}/g, '<span class="hl-brace">$&</span>')
+    .replace(/\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- JSON --- */
+function typ3HighlightJson (line: string): string {
+  return line
+    .replace(/"([^"\\]*(?:\\.[^"\\]*)*)"\s*:/g, '<span class="hl-key">"$1"</span>:')
+    .replace(/"([^"\\]*(?:\\.[^"\\]*)*)"/g, '<span class="hl-str">"$1"</span>')
+    .replace(/\b(true|false|null)\b/g, '<span class="hl-bool">$1</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/[\]{}[,:]/g, '<span class="hl-punct">$&</span>')
+}
+
+/* --- YAML --- */
+function typ3HighlightYaml (line: string): string {
+  return line
+    .replace(/^(\s*[-])/g, '<span class="hl-punct">$1</span>')
+    .replace(/^(\s*[a-zA-Z0-9_-]+)\s*:/g, '<span class="hl-key">$1</span>:')
+    .replace(/:\s*(.+)$/g, ': <span class="hl-val">$1</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- XML --- */
+function typ3HighlightXml (line: string): string {
+  return line
+    .replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)(\/?)>/g, '<span class="hl-tag">&lt;$1$2$3&gt;</span>')
+    .replace(/([a-zA-Z-]+)=/g, '<span class="hl-attr">$1</span>=')
+}
+
+/* --- SQL --- */
+function typ3HighlightSql (line: string): string {
+  return line
+    .replace(/\b(SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|DELETE|CREATE|TABLE|DROP|ALTER|ADD|INDEX|JOIN|LEFT|RIGHT|INNER|OUTER|ON|GROUP|BY|ORDER|HAVING|LIMIT|AND|OR|NOT|IN|LIAS|AS|SET|INTO)\b/gi, '<span class="hl-kw">$1</span>')
+    .replace(/'[^']*'/g, '<span class="hl-str">$&</span>')
+    .replace(/--.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- Shell --- */
+function typ3HighlightSh (line: string): string {
+  return line
+    .replace(/\b(if|then|else|elif|fi|for|while|do|done|case|esac|function|return|echo|export|source|cd|pwd|ls|mkdir|rm|cp|mv|grep|find|sed|awk|chmod|chown|sudo|apt|yum|dnf|brew|pip|npm|node|python|ruby|git)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- Markdown --- */
+function typ3HighlightMd (line: string): string {
+  return line
+    .replace(/(#{1,6})\s+/g, '<span class="hl-h">$1</span> ')
+    .replace(/\*\*([^*]+)\*\*/g, '<span class="hl-bold">$&</span>')
+    .replace(/\*([^*]+)\*/g, '<span class="hl-italic">$&</span>')
+    .replace(/`([^`]+)`/g, '<span class="hl-code">$&</span>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<span class="hl-link">$&</span>')
+    .replace(/^(\s*[-*+])\s+/g, '<span class="hl-list">$1</span> ')
+    .replace(/^(\s*\d+\.)\s+/g, '<span class="hl-list">$1</span> ')
+}
+
+/* --- Rust --- */
+function typ3HighlightRs (line: string): string {
+  return line
+    .replace(/\b(fn|let|mut|const|static|if|else|for|while|loop|break|continue|return|match|struct|enum|trait|impl|pub|priv|use|crate|mod|self|super|as|where|async|await|move|box|unsafe|dyn|const|fn|type|sizeof|alignof)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/\/\/.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- Go --- */
+function typ3HighlightGo (line: string): string {
+  return line
+    .replace(/\b(func|var|const|type|struct|interface|if|else|for|range|switch|case|default|return|break|continue|go|gofunc|defer|select|map|chan|import|package|nil|true|false)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/\/\/.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- Java --- */
+function typ3HighlightJava (line: string): string {
+  return line
+    .replace(/\b(class|public|private|protected|static|void|int|long|double|float|boolean|char|byte|short|if|else|for|while|do|switch|case|break|continue|return|new|try|catch|throw|throws|finally|import|package|extends|implements|interface|enum|abstract|synchronized|volatile|transient|instanceof|null|true|false|this|super)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- C / C++ --- */
+function typ3HighlightCpp (line: string): string {
+  return line
+    .replace(/\b(int|char|float|double|void|bool|long|short|unsigned|signed|struct|class|if|else|for|while|do|switch|case|break|continue|return|new|delete|try|catch|throw|const|static|extern|inline|virtual|public|private|protected|template|typename|namespace|using|nullptr|true|false|include|define|ifndef|endif)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- C# --- */
+function typ3HighlightCs (line: string): string {
+  return line
+    .replace(/\b(class|public|private|protected|static|void|int|long|double|float|bool|char|byte|short|if|else|for|foreach|while|do|switch|case|break|continue|return|new|try|catch|throw|finally|using|namespace|interface|enum|struct|abstract|virtual|override|sealed|partial|async|await|async|event|delegate|is|as|null|true|false|this|base)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- Ruby --- */
+function typ3HighlightRb (line: string): string {
+  return line
+    .replace(/\b(def|class|module|if|else|elsif|unless|for|while|until|do|break|next|return|yield|begin|rescue|ensure|end|require|include|extend|attr_reader|attr_writer|attr_accessor|public|private|protected|super|self|nil|true|false)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- PHP --- */
+function typ3HighlightPhp (line: string): string {
+  return line
+    .replace(/\b(function|class|public|private|protected|static|void|int|string|bool|array|if|else|elseif|for|foreach|while|do|switch|case|break|continue|return|new|try|catch|throw|finally|use|namespace|interface|extends|implements|abstract|final|const|global|var|isset|unset|empty|echo|print|die|exit|null|true|false|this|self|parent|self)\b/g, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- PowerShell --- */
+function typ3HighlightPs1 (line: string): string {
+  return line
+    .replace(/\b(function|param|begin|process|end|if|else|elseif|for|foreach|while|do|until|switch|break|continue|return|throw|try|catch|finally|using|module|import|export|new|set|get|remove|copy|move|write|out|select|where|group|sort|measure|invoke|foreach-object|where-object)\b/gi, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="hl-num">$1</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- Dockerfile --- */
+function typ3HighlightDockerfile (line: string): string {
+  return line
+    .replace(/^(FROM|RUN|CMD|LABEL|EXPOSE|ENV|ARG|COPY|ADD|ENTRYPOINT|VOLUME|USER|WORKDIR|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL)\b/gi, '<span class="hl-kw">$1</span>')
+    .replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, '<span class="hl-str">$&</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- INI --- */
+function typ3HighlightIni (line: string): string {
+  return line
+    .replace(/^(\[.*?\])$/g, '<span class="hl-h">$1</span>')
+    .replace(/^(\s*[a-zA-Z0-9_-]+)\s*=/g, '<span class="hl-key">$1</span>=')
+    .replace(/=.*$/g, '= <span class="hl-val">$&</span>')
+    .replace(/;.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- .env --- */
+function typ3HighlightEnv (line: string): string {
+  return line
+    .replace(/^(\s*[a-zA-Z0-9_-]+)\s*=/g, '<span class="hl-key">$1</span>=')
+    .replace(/=.*$/g, '= <span class="hl-val">$&</span>')
+    .replace(/#.*/g, '<span class="hl-comment">$&</span>')
+}
+
+/* --- CSV / TSV --- */
+function typ3HighlightCsv (line: string): string {
+  return line
+    .replace(/(,|\t)/g, '<span class="hl-punct">$1</span>')
+    .replace(/(^[^,\t]*)/g, '<span class="hl-str">$1</span>')
+}
+
+/* --- JSONL --- */
+function typ3HighlightJsonl (line: string): string {
+  try {
+    JSON.parse(line)
+    return '<span class="hl-str">' + typ3EscapeHtml(line) + '</span>'
+  } catch {
+    return '<span class="hl-comment">' + typ3EscapeHtml(line) + '</span>'
   }
+}
 
-  async function typ3OpenFileDialogHelper (defaultPath?: string): Promise<string[] | null> {
-    const electron = electronBridge()
-    if (!electron || !electron.typ3OpenFileDialog) return null
-    try {
-      const result = await electron.typ3OpenFileDialog(defaultPath) as { ok?: boolean; paths?: string[]; canceled?: boolean; error?: string }
-      if (result.ok && result.paths && result.paths.length > 0) return result.paths
-      return null
-    } catch {
-      return null
-    }
+/* --- Dispatch to highlighters --- */
+function typ3HighlightLine (line: string, syntax: string): string {
+  const esc = typ3EscapeHtml(line)
+  switch (syntax) {
+  case 'js':
+  case 'jsx':
+  case 'ts':
+  case 'tsx':
+    return typ3HighlightJsTs(esc)
+  case 'py':
+    return typ3HighlightPy(esc)
+  case 'html':
+    return typ3HighlightHtml(esc)
+  case 'css':
+  case 'scss':
+    return typ3HighlightCss(esc)
+  case 'json':
+  case 'jsonc':
+  case 'json5':
+    return typ3HighlightJson(esc)
+  case 'yaml':
+  case 'yml':
+    return typ3HighlightYaml(esc)
+  case 'xml':
+    return typ3HighlightXml(esc)
+  case 'sql':
+    return typ3HighlightSql(esc)
+  case 'sh':
+    return typ3HighlightSh(esc)
+  case 'md':
+    return typ3HighlightMd(esc)
+  case 'rs':
+    return typ3HighlightRs(esc)
+  case 'go':
+    return typ3HighlightGo(esc)
+  case 'java':
+    return typ3HighlightJava(esc)
+  case 'c':
+  case 'cpp':
+  case 'h':
+    return typ3HighlightCpp(esc)
+  case 'cs':
+    return typ3HighlightCs(esc)
+  case 'rb':
+    return typ3HighlightRb(esc)
+  case 'php':
+    return typ3HighlightPhp(esc)
+  case 'ps1':
+    return typ3HighlightPs1(esc)
+  case 'dockerfile':
+    return typ3HighlightDockerfile(esc)
+  case 'ini':
+    return typ3HighlightIni(esc)
+  case 'env':
+    return typ3HighlightEnv(esc)
+  case 'csv':
+  case 'tsv':
+    return typ3HighlightCsv(esc)
+  case 'jsonl':
+    return typ3HighlightJsonl(esc)
+  default:
+    return esc
   }
+}
 
-  async function typ3OpenFileFromPaths (paths: string[]) {
-    for (const filePath of paths) {
-      await typ3OpenFileByPath(filePath)
-    }
+async function typ3SaveFile (filePath: string, content: string): Promise<boolean> {
+  const electron = electronBridge()
+  if (!electron || !electron.typ3SaveFile) return false
+  try {
+    const result = await electron.typ3SaveFile(filePath, content) as { ok?: boolean; error?: string }
+    return result.ok === true
+  } catch {
+    return false
   }
+}
 
-  async function typ3OpenFileDialogFromMenu () {
-    const paths = await typ3OpenFileDialogHelper('')
-    if (!paths || paths.length === 0) return
+async function typ3OpenFolderDialog (defaultPath?: string): Promise<string | null> {
+  const electron = electronBridge()
+  if (!electron || !electron.typ3OpenFolderDialog) return null
+  try {
+    const result = await electron.typ3OpenFolderDialog(defaultPath) as { ok?: boolean; path?: string; canceled?: boolean; error?: string }
+    if (result.ok && result.path) return result.path
+    return null
+  } catch {
+    return null
+  }
+}
+
+async function typ3OpenFileDialogHelper (defaultPath?: string): Promise<string[] | null> {
+  const electron = electronBridge()
+  if (!electron || !electron.typ3OpenFileDialog) return null
+  try {
+    const result = await electron.typ3OpenFileDialog(defaultPath) as { ok?: boolean; paths?: string[]; canceled?: boolean; error?: string }
+    if (result.ok && result.paths && result.paths.length > 0) return result.paths
+    return null
+  } catch {
+    return null
+  }
+}
+
+async function typ3OpenFileFromPaths (paths: string[]) {
+  for (const filePath of paths) {
+    await typ3OpenFileByPath(filePath)
+  }
+}
+
+async function typ3OpenFileDialogFromMenu () {
+  const paths = await typ3OpenFileDialogHelper('')
+  if (!paths || paths.length === 0) return
+  typ3SetViewActive(true)
+  await typ3OpenFileFromPaths(paths)
+}
+
+async function typ3OpenFileByPath (filePath: string) {
+  const existing = typ3GetFileByPath(filePath)
+  if (existing) {
+    typ3SwitchTab(existing.id)
     typ3SetViewActive(true)
-    await typ3OpenFileFromPaths(paths)
+    return
   }
-
-  async function typ3OpenFileByPath (filePath: string) {
-    const existing = typ3GetFileByPath(filePath)
-    if (existing) {
-      typ3SwitchTab(existing.id)
-      typ3SetViewActive(true)
-      return
-    }
-    const content = await typ3ReadFile(filePath)
-    if (content === null) {
-      showToast('Failed to open file: ' + filePath, 'error')
-      return
-    }
-    typ3OpenTab(filePath, content ?? '')
-    typ3SetViewActive(true)
+  const content = await typ3ReadFile(filePath)
+  if (content === null) {
+    showToast('Failed to open file: ' + filePath, 'error')
+    return
   }
+  typ3OpenTab(filePath, content ?? '')
+  typ3SetViewActive(true)
+}
 
-  async function typ3DoSave (tabId: string) {
-    const file = typ3GetFileById(tabId)
-    if (!file) return
-    const editor = document.getElementById('typ3-editor-content') as HTMLTextAreaElement | null
-    const content = editor ? editor.value : file.content
-    file.content = content
-    const ok = await typ3SaveFile(file.path, content)
-    if (ok) {
-      typ3SetDirty(tabId, false)
-      showToast('Saved: ' + file.name, 'success')
-    } else {
-      showToast('Failed to save: ' + file.name, 'error')
-    }
+async function typ3DoSave (tabId: string) {
+  const file = typ3GetFileById(tabId)
+  if (!file) return
+  const editor = document.getElementById('typ3-editor-content') as HTMLTextAreaElement | null
+  const content = editor ? editor.value : file.content
+  file.content = content
+  const ok = await typ3SaveFile(file.path, content)
+  if (ok) {
+    typ3SetDirty(tabId, false)
+    showToast('Saved: ' + file.name, 'success')
+  } else {
+    showToast('Failed to save: ' + file.name, 'error')
   }
+}
 
-  async function typ3DoSaveAs (tabId: string) {
-    const file = typ3GetFileById(tabId)
-    if (!file) return
-    const editor = document.getElementById('typ3-editor-content') as HTMLTextAreaElement | null
-    const content = editor ? editor.value : file.content
+async function typ3DoSaveAs (tabId: string) {
+  const file = typ3GetFileById(tabId)
+  if (!file) return
+  const editor = document.getElementById('typ3-editor-content') as HTMLTextAreaElement | null
+  const content = editor ? editor.value : file.content
 
-    // Open save-as dialog inside Typ3 (new tab in the Typ3 workspace)
-    const folder = await typ3OpenFolderDialog(file.path)
-    if (!folder) return
+  // Open save-as dialog inside Typ3 (new tab in the Typ3 workspace)
+  const folder = await typ3OpenFolderDialog(file.path)
+  if (!folder) return
 
-    // Show save-as dialog (name + format) inside Typ3
-    const result = await typ3ShowSaveAsDialog(folder, file.name, file.format)
-    if (!result) return
+  // Show save-as dialog (name + format) inside Typ3
+  const result = await typ3ShowSaveAsDialog(folder, file.name, file.format)
+  if (!result) return
 
-    const newPath = result.path
-    const ok = await typ3SaveFile(newPath, content)
-    if (ok) {
-      // Update the active tab to reference the newly saved file
-      file.path = newPath
-      file.name = result.name
-      file.format = result.format
-      typ3SetDirty(tabId, false)
-      typ3RenderTabs()
-      showToast('Saved as: ' + result.name, 'success')
-    } else {
-      showToast('Failed to save as: ' + result.name, 'error')
-    }
+  const newPath = result.path
+  const ok = await typ3SaveFile(newPath, content)
+  if (ok) {
+    // Update the active tab to reference the newly saved file
+    file.path = newPath
+    file.name = result.name
+    file.format = result.format
+    typ3SetDirty(tabId, false)
+    typ3RenderTabs()
+    showToast('Saved as: ' + result.name, 'success')
+  } else {
+    showToast('Failed to save as: ' + result.name, 'error')
   }
+}
 
-  function typ3ShowSaveAsDialog (defaultDir: string, defaultName: string, defaultFormat: string): Promise<{ path: string; name: string; format: string } | null> {
-    return new Promise(resolve => {
-      const overlay = document.createElement('div')
-      overlay.className = 'typ3-saveas-overlay'
-      overlay.innerHTML =
+function typ3ShowSaveAsDialog (defaultDir: string, defaultName: string, defaultFormat: string): Promise<{ path: string; name: string; format: string } | null> {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div')
+    overlay.className = 'typ3-saveas-overlay'
+    overlay.innerHTML =
         '<div class="typ3-saveas-card">' +
         '<div class="typ3-saveas-title">Save As…</div>' +
         '<div class="typ3-saveas-field">' +
@@ -4330,106 +4234,118 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
         '</div>' +
         '</div>'
 
-      const root = document.getElementById('syn-harness-root')!
-      root.appendChild(overlay)
+    const root = document.getElementById('syn-harness-root')!
+    root.appendChild(overlay)
 
-      const nameInput = overlay.querySelector('.typ3-saveas-name') as HTMLInputElement
-      const formatSelect = overlay.querySelector('.typ3-custom-select') as HTMLElement
-      const formatTriggerLabel = overlay.querySelector('.typ3-custom-select-label') as HTMLSpanElement
-      const formatTrigger = overlay.querySelector('.typ3-custom-select-trigger') as HTMLElement
-      const formatOptions = overlay.querySelector('.typ3-custom-select-options') as HTMLElement
-      const cancelBtn = overlay.querySelector('.typ3-saveas-btn-cancel') as HTMLButtonElement
-      const doneBtn = overlay.querySelector('.typ3-saveas-btn-save') as HTMLButtonElement
+    const nameInput = overlay.querySelector('.typ3-saveas-name') as HTMLInputElement
+    const formatSelect = overlay.querySelector('.typ3-custom-select') as HTMLElement
+    const formatTriggerLabel = overlay.querySelector('.typ3-custom-select-label') as HTMLSpanElement
+    const formatTrigger = overlay.querySelector('.typ3-custom-select-trigger') as HTMLElement
+    const formatOptions = overlay.querySelector('.typ3-custom-select-options') as HTMLElement
+    const cancelBtn = overlay.querySelector('.typ3-saveas-btn-cancel') as HTMLButtonElement
+    const doneBtn = overlay.querySelector('.typ3-saveas-btn-save') as HTMLButtonElement
 
-      const formatLabels: Record<string, string> = {
-        txt: '.txt — Text', md: '.md — Markdown', ts: '.ts — TypeScript',
-        tsx: '.tsx — TypeScript JSX', js: '.js — JavaScript', jsx: '.jsx — JavaScript JSX',
-        py: '.py — Python', html: '.html — HTML', css: '.css — CSS',
-        json: '.json — JSON', yaml: '.yaml — YAML', toml: '.toml — TOML',
-        xml: '.xml — XML', sh: '.sh — Shell Script', sql: '.sql — SQL',
-        csv: '.csv — CSV', jsonl: '.jsonl — JSONL', other: 'Other'
-      }
+    const formatLabels: Record<string, string> = {
+      txt: '.txt — Text',
+      md: '.md — Markdown',
+      ts: '.ts — TypeScript',
+      tsx: '.tsx — TypeScript JSX',
+      js: '.js — JavaScript',
+      jsx: '.jsx — JavaScript JSX',
+      py: '.py — Python',
+      html: '.html — HTML',
+      css: '.css — CSS',
+      json: '.json — JSON',
+      yaml: '.yaml — YAML',
+      toml: '.toml — TOML',
+      xml: '.xml — XML',
+      sh: '.sh — Shell Script',
+      sql: '.sql — SQL',
+      csv: '.csv — CSV',
+      jsonl: '.jsonl — JSONL',
+      other: 'Other'
+    }
 
-      // Set default format
-      if (formatLabels[defaultFormat]) {
-        formatSelect.dataset.value = defaultFormat
-        formatTriggerLabel.textContent = formatLabels[defaultFormat]
-        // Update selected class on options
-        formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((opt: Element) => {
-          opt.classList.toggle('selected', (opt as HTMLElement).dataset.value === defaultFormat)
-        })
-      }
+    // Set default format
+    if (formatLabels[defaultFormat]) {
+      formatSelect.dataset.value = defaultFormat
+      formatTriggerLabel.textContent = formatLabels[defaultFormat]
+      // Update selected class on options
+      formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((opt: Element) => {
+        opt.classList.toggle('selected', (opt as HTMLElement).dataset.value === defaultFormat)
+      })
+    }
 
-      const toggleOptions = () => {
-        formatSelect.classList.toggle('open')
-      }
+    const toggleOptions = () => {
+      formatSelect.classList.toggle('open')
+    }
 
-      formatTrigger.addEventListener('click', (e) => {
+    formatTrigger.addEventListener('click', (e) => {
+      e.stopPropagation()
+      toggleOptions()
+    })
+
+    formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((opt: Element) => {
+      opt.addEventListener('click', (e) => {
         e.stopPropagation()
+        const val = (opt as HTMLElement).dataset.value ?? ''
+        formatSelect.dataset.value = val
+        formatTriggerLabel.textContent = formatLabels[val] || val
+        formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((o: Element) => {
+          o.classList.toggle('selected', o === opt)
+        })
         toggleOptions()
       })
+    })
 
-      formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((opt: Element) => {
-        opt.addEventListener('click', (e) => {
-          e.stopPropagation()
-          const val = (opt as HTMLElement).dataset.value ?? ''
-          formatSelect.dataset.value = val
-          formatTriggerLabel.textContent = formatLabels[val] || val
-          formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((o: Element) => {
-            o.classList.toggle('selected', o === opt)
-          })
-          toggleOptions()
-        })
-      })
-
-      // Close options when clicking outside
-      overlay.addEventListener('click', (e: MouseEvent) => {
-        if (formatSelect.classList.contains('open') && !formatSelect.contains(e.target as Node)) {
-          formatSelect.classList.remove('open')
-        }
-      })
-
-      const cleanup = () => {
-        if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
+    // Close options when clicking outside
+    overlay.addEventListener('click', (e: MouseEvent) => {
+      if (formatSelect.classList.contains('open') && !formatSelect.contains(e.target as Node)) {
+        formatSelect.classList.remove('open')
       }
+    })
 
-      cancelBtn.addEventListener('click', () => {
+    const cleanup = () => {
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
+    }
+
+    cancelBtn.addEventListener('click', () => {
+      cleanup()
+      resolve(null)
+    })
+
+    doneBtn.addEventListener('click', () => {
+      const name = nameInput.value.trim()
+      const format = formatSelect.dataset.value || 'txt'
+      if (!name) {
+        showToast('Please enter a file name', 'warn')
+        return
+      }
+      const ext = '.' + format
+      const finalName = name.endsWith(ext) ? name : name + ext
+      const path = defaultDir.replace(/\/$/, '') + '/' + finalName
+      cleanup()
+      resolve({ path, name: finalName, format })
+    })
+
+    overlay.addEventListener('click', (e: MouseEvent) => {
+      if (e.target === overlay) {
         cleanup()
         resolve(null)
-      })
-
-      doneBtn.addEventListener('click', () => {
-        const name = nameInput.value.trim()
-        const format = formatSelect.dataset.value || 'txt'
-        if (!name) {
-          showToast('Please enter a file name', 'warn')
-          return
-        }
-        const ext = '.' + format
-        const finalName = name.endsWith(ext) ? name : name + ext
-        const path = defaultDir.replace(/\/$/, '') + '/' + finalName
-        cleanup()
-        resolve({ path, name: finalName, format })
-      })
-
-      overlay.addEventListener('click', (e: MouseEvent) => {
-        if (e.target === overlay) {
-          cleanup()
-          resolve(null)
-        }
-      })
+      }
     })
-  }
+  })
+}
 
-  function typ3OpenNewFileDialog () {
-    // Prevent opening multiple dialogs if one is already open
-    if (typ3NewFileOverlay && typ3NewFileOverlay.isConnected) return
+function typ3OpenNewFileDialog () {
+  // Prevent opening multiple dialogs if one is already open
+  if (typ3NewFileOverlay && typ3NewFileOverlay.isConnected) return
 
-    typ3SetViewActive(true)
+  typ3SetViewActive(true)
 
-    const overlay = document.createElement('div')
-    overlay.className = 'typ3-newfile-overlay'
-    overlay.innerHTML =
+  const overlay = document.createElement('div')
+  overlay.className = 'typ3-newfile-overlay'
+  overlay.innerHTML =
       '<div class="typ3-newfile-card">' +
       '<div class="typ3-newfile-title">Create New File — Typ3</div>' +
       '<div class="typ3-newfile-field">' +
@@ -4497,209 +4413,233 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
       '</div>' +
       '</div>'
 
-    typ3NewFileOverlay = overlay
-    const root = document.getElementById('syn-harness-root')!
-    root.appendChild(overlay)
+  typ3NewFileOverlay = overlay
+  const root = document.getElementById('syn-harness-root')!
+  root.appendChild(overlay)
 
-    let selectedDir = ''
-    const nameInput = overlay.querySelector('.typ3-newfile-name') as HTMLInputElement
-    const formatSelect = overlay.querySelector('.typ3-custom-select') as HTMLElement
-    const formatTriggerLabel = overlay.querySelector('.typ3-custom-select-label') as HTMLSpanElement
-    const formatTrigger = overlay.querySelector('.typ3-custom-select-trigger') as HTMLElement
-    const formatOptions = overlay.querySelector('.typ3-custom-select-options') as HTMLElement
-    const dirSpan = overlay.querySelector('.typ3-newfile-dir') as HTMLSpanElement
-    const browseBtn = overlay.querySelector('.typ3-newfile-browse') as HTMLButtonElement
-    const cancelBtn = overlay.querySelector('.typ3-newfile-btn-cancel') as HTMLButtonElement
-    const doneBtn = overlay.querySelector('.typ3-newfile-btn-done') as HTMLButtonElement
-    const openBtn = overlay.querySelector('.typ3-newfile-btn-open') as HTMLButtonElement
+  let selectedDir = ''
+  const nameInput = overlay.querySelector('.typ3-newfile-name') as HTMLInputElement
+  const formatSelect = overlay.querySelector('.typ3-custom-select') as HTMLElement
+  const formatTriggerLabel = overlay.querySelector('.typ3-custom-select-label') as HTMLSpanElement
+  const formatTrigger = overlay.querySelector('.typ3-custom-select-trigger') as HTMLElement
+  const formatOptions = overlay.querySelector('.typ3-custom-select-options') as HTMLElement
+  const dirSpan = overlay.querySelector('.typ3-newfile-dir') as HTMLSpanElement
+  const browseBtn = overlay.querySelector('.typ3-newfile-browse') as HTMLButtonElement
+  const cancelBtn = overlay.querySelector('.typ3-newfile-btn-cancel') as HTMLButtonElement
+  const doneBtn = overlay.querySelector('.typ3-newfile-btn-done') as HTMLButtonElement
+  const openBtn = overlay.querySelector('.typ3-newfile-btn-open') as HTMLButtonElement
 
-    const newfileFormatLabels: Record<string, string> = {
-      txt: '.txt — Text', md: '.md — Markdown', ts: '.ts — TypeScript',
-      tsx: '.tsx — TypeScript JSX', js: '.js — JavaScript', jsx: '.jsx — JavaScript JSX',
-      py: '.py — Python', html: '.html — HTML', css: '.css — CSS', scss: '.scss — SCSS',
-      json: '.json — JSON', jsonc: '.jsonc — JSON with Comments', json5: '.json5 — JSON5',
-      yaml: '.yaml — YAML', yml: '.yml — YAML', toml: '.toml — TOML',
-      xml: '.xml — XML', svg: '.svg — SVG', sh: '.sh — Shell Script',
-      ps1: '.ps1 — PowerShell', sql: '.sql — SQL', csv: '.csv — CSV',
-      tsv: '.tsv — TSV', ini: '.ini — INI', env: '.env — Environment (sensitive)',
-      jsonl: '.jsonl — JSONL', rs: '.rs — Rust', go: '.go — Go',
-      java: '.java — Java', c: '.c — C', cpp: '.cpp — C++',
-      h: '.h — C/C++ Header', cs: '.cs — C#', rb: '.rb — Ruby',
-      php: '.php — PHP', dockerfile: 'Dockerfile — Dockerfile', other: 'Other'
-    }
+  const newfileFormatLabels: Record<string, string> = {
+    txt: '.txt — Text',
+    md: '.md — Markdown',
+    ts: '.ts — TypeScript',
+    tsx: '.tsx — TypeScript JSX',
+    js: '.js — JavaScript',
+    jsx: '.jsx — JavaScript JSX',
+    py: '.py — Python',
+    html: '.html — HTML',
+    css: '.css — CSS',
+    scss: '.scss — SCSS',
+    json: '.json — JSON',
+    jsonc: '.jsonc — JSON with Comments',
+    json5: '.json5 — JSON5',
+    yaml: '.yaml — YAML',
+    yml: '.yml — YAML',
+    toml: '.toml — TOML',
+    xml: '.xml — XML',
+    svg: '.svg — SVG',
+    sh: '.sh — Shell Script',
+    ps1: '.ps1 — PowerShell',
+    sql: '.sql — SQL',
+    csv: '.csv — CSV',
+    tsv: '.tsv — TSV',
+    ini: '.ini — INI',
+    env: '.env — Environment (sensitive)',
+    jsonl: '.jsonl — JSONL',
+    rs: '.rs — Rust',
+    go: '.go — Go',
+    java: '.java — Java',
+    c: '.c — C',
+    cpp: '.cpp — C++',
+    h: '.h — C/C++ Header',
+    cs: '.cs — C#',
+    rb: '.rb — Ruby',
+    php: '.php — PHP',
+    dockerfile: 'Dockerfile — Dockerfile',
+    other: 'Other'
+  }
 
-    const toggleNewfileOptions = () => {
-      formatSelect.classList.toggle('open')
-    }
+  const toggleNewfileOptions = () => {
+    formatSelect.classList.toggle('open')
+  }
 
-    formatTrigger.addEventListener('click', (e) => {
+  formatTrigger.addEventListener('click', (e) => {
+    e.stopPropagation()
+    toggleNewfileOptions()
+  })
+
+  formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((opt: Element) => {
+    opt.addEventListener('click', (e) => {
       e.stopPropagation()
+      const val = (opt as HTMLElement).dataset.value ?? ''
+      formatSelect.dataset.value = val
+      formatTriggerLabel.textContent = newfileFormatLabels[val] || val
+      formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((o: Element) => {
+        o.classList.toggle('selected', o === opt)
+      })
       toggleNewfileOptions()
     })
+  })
 
-    formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((opt: Element) => {
-      opt.addEventListener('click', (e) => {
-        e.stopPropagation()
-        const val = (opt as HTMLElement).dataset.value ?? ''
-        formatSelect.dataset.value = val
-        formatTriggerLabel.textContent = newfileFormatLabels[val] || val
-        formatOptions.querySelectorAll('.typ3-custom-select-option').forEach((o: Element) => {
-          o.classList.toggle('selected', o === opt)
-        })
-        toggleNewfileOptions()
-      })
-    })
+  overlay.addEventListener('click', (e: MouseEvent) => {
+    if (formatSelect.classList.contains('open') && !formatSelect.contains(e.target as Node)) {
+      formatSelect.classList.remove('open')
+    }
+  })
 
-    overlay.addEventListener('click', (e: MouseEvent) => {
-      if (formatSelect.classList.contains('open') && !formatSelect.contains(e.target as Node)) {
-        formatSelect.classList.remove('open')
-      }
-    })
+  const cleanup = () => {
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
+  }
 
-    const cleanup = () => {
-      if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
+  browseBtn.addEventListener('click', async () => {
+    const folder = await typ3OpenFolderDialog('')
+    if (folder) {
+      selectedDir = folder
+      dirSpan.textContent = folder
+      dirSpan.title = folder
+    }
+  })
+
+  openBtn.addEventListener('click', async () => {
+    cleanup()
+    typ3NewFileOverlay = null
+    const paths = await typ3OpenFileDialogHelper('')
+    if (!paths || paths.length === 0) return
+    typ3SetViewActive(true)
+    await typ3OpenFileFromPaths(paths)
+  })
+
+  cancelBtn.addEventListener('click', () => {
+    cleanup()
+    typ3NewFileOverlay = null
+    if (typ3State.files.length === 0) {
+      typ3SetViewActive(false)
+    }
+  })
+
+  doneBtn.addEventListener('click', async () => {
+    const name = nameInput.value.trim()
+    const format = formatSelect.dataset.value || 'txt'
+    if (!name) {
+      showToast('Please enter a file name', 'warn')
+      return
+    }
+    if (!selectedDir) {
+      showToast('Please select a directory', 'warn')
+      return
+    }
+    const ext = '.' + format
+    const finalName = name.endsWith(ext) ? name : name + ext
+    const filePath = selectedDir.replace(/\/$/, '') + '/' + finalName
+
+    // Check if file already exists — try reading it
+    const existing = await typ3ReadFile(filePath)
+    if (existing !== null) {
+      showToast('File already exists: ' + finalName, 'warn')
+      cleanup()
+      typ3OpenFileByPath(filePath)
+      return
     }
 
-    browseBtn.addEventListener('click', async () => {
-      const folder = await typ3OpenFolderDialog('')
-      if (folder) {
-        selectedDir = folder
-        dirSpan.textContent = folder
-        dirSpan.title = folder
-      }
-    })
+    // Create empty file
+    const ok = await typ3SaveFile(filePath, '')
+    if (!ok) {
+      showToast('Failed to create file: ' + finalName, 'error')
+      return
+    }
 
-    openBtn.addEventListener('click', async () => {
-      cleanup()
-      typ3NewFileOverlay = null
-      const paths = await typ3OpenFileDialogHelper('')
-      if (!paths || paths.length === 0) return
-      typ3SetViewActive(true)
-      await typ3OpenFileFromPaths(paths)
-    })
+    cleanup()
+    typ3NewFileOverlay = null
+    typ3OpenTab(filePath, '', finalName, format)
+    typ3SetViewActive(true)
+    showToast('Created: ' + finalName, 'success')
+  })
 
-    cancelBtn.addEventListener('click', () => {
+  overlay.addEventListener('click', (e: MouseEvent) => {
+    if (e.target === overlay) {
       cleanup()
       typ3NewFileOverlay = null
       if (typ3State.files.length === 0) {
         typ3SetViewActive(false)
       }
-    })
+    }
+  })
+}
 
-    doneBtn.addEventListener('click', async () => {
-      const name = nameInput.value.trim()
-      const format = formatSelect.dataset.value || 'txt'
-      if (!name) {
-        showToast('Please enter a file name', 'warn')
-        return
-      }
-      if (!selectedDir) {
-        showToast('Please select a directory', 'warn')
-        return
-      }
-      const ext = '.' + format
-      const finalName = name.endsWith(ext) ? name : name + ext
-      const filePath = selectedDir.replace(/\/$/, '') + '/' + finalName
+/* ── Typ3 Keyboard Shortcuts ───────────────────────────────────────── */
 
-      // Check if file already exists — try reading it
-      const existing = await typ3ReadFile(filePath)
-      if (existing !== null) {
-        showToast('File already exists: ' + finalName, 'warn')
-        cleanup()
-        typ3OpenFileByPath(filePath)
-        return
-      }
-
-      // Create empty file
-      const ok = await typ3SaveFile(filePath, '')
-      if (!ok) {
-        showToast('Failed to create file: ' + finalName, 'error')
-        return
-      }
-
-      cleanup()
-      typ3NewFileOverlay = null
-      typ3OpenTab(filePath, '', finalName, format)
-      typ3SetViewActive(true)
-      showToast('Created: ' + finalName, 'success')
-    })
-
-    overlay.addEventListener('click', (e: MouseEvent) => {
-      if (e.target === overlay) {
-        cleanup()
-        typ3NewFileOverlay = null
-        if (typ3State.files.length === 0) {
-          typ3SetViewActive(false)
-        }
-      }
-    })
-  }
-
-  /* ── Typ3 Keyboard Shortcuts ───────────────────────────────────────── */
-
-  let typ3KeyboardListenerAttached = false
+let typ3KeyboardListenerAttached = false
 let typ3NewFileOverlay: HTMLElement | null = null
 
-  function typ3AttachGlobalKeyboardShortcuts () {
-    if (typ3KeyboardListenerAttached) return
-    typ3KeyboardListenerAttached = true
+function typ3AttachGlobalKeyboardShortcuts () {
+  if (typ3KeyboardListenerAttached) return
+  typ3KeyboardListenerAttached = true
 
-    document.addEventListener('keydown', (e: KeyboardEvent) => {
-      // Ctrl+1 — Syn Code
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === '1') {
-        e.preventDefault()
-        const root = document.getElementById('syn-harness-root')
-        if (root) {
-          root.classList.remove('syn-harness-syn-brain-mode')
-          root.classList.add('syn-harness-syn-code-mode')
-        }
-        const modeSetter = (window as unknown as { __typ3SetMode?: (m: string) => void }).__typ3SetMode
-        if (modeSetter) modeSetter('syn-code')
-        return
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    // Ctrl+1 — Syn Code
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === '1') {
+      e.preventDefault()
+      const root = document.getElementById('syn-harness-root')
+      if (root) {
+        root.classList.remove('syn-harness-syn-brain-mode')
+        root.classList.add('syn-harness-syn-code-mode')
       }
-      // Ctrl+2 — Syn Brain
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === '2') {
-        e.preventDefault()
-        const root = document.getElementById('syn-harness-root')
-        if (root) {
-          root.classList.remove('syn-harness-syn-code-mode')
-          root.classList.add('syn-harness-syn-brain-mode')
-        }
-        const modeSetter = (window as unknown as { __typ3SetMode?: (m: string) => void }).__typ3SetMode
-        if (modeSetter) modeSetter('syn-brain')
-        return
+      const modeSetter = (window as unknown as { __typ3SetMode?: (m: string) => void }).__typ3SetMode
+      if (modeSetter) modeSetter('syn-code')
+      return
+    }
+    // Ctrl+2 — Syn Brain
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === '2') {
+      e.preventDefault()
+      const root = document.getElementById('syn-harness-root')
+      if (root) {
+        root.classList.remove('syn-harness-syn-code-mode')
+        root.classList.add('syn-harness-syn-brain-mode')
       }
-      // Ctrl+3 — Typ3 (ONLY shortcut for Typ3)
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === '3') {
-        e.preventDefault()
-        e.stopPropagation()
-        if (typ3State.files.length > 0) {
-          typ3SetViewActive(true)
-        } else {
-          typ3OpenNewFileDialog()
-        }
-        return
+      const modeSetter = (window as unknown as { __typ3SetMode?: (m: string) => void }).__typ3SetMode
+      if (modeSetter) modeSetter('syn-brain')
+      return
+    }
+    // Ctrl+3 — Typ3 (ONLY shortcut for Typ3)
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === '3') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (typ3State.files.length > 0) {
+        typ3SetViewActive(true)
+      } else {
+        typ3OpenNewFileDialog()
       }
-      // Escape — close Typ3 workspace (only if open)
-      if (e.key === 'Escape' && typ3State.viewActive) {
-        e.preventDefault()
-        if (typ3NewFileOverlay && typ3NewFileOverlay.isConnected) {
-          typ3NewFileOverlay.parentNode?.removeChild(typ3NewFileOverlay)
-          typ3NewFileOverlay = null
-        }
-        typ3SetViewActive(false)
-        return
+      return
+    }
+    // Escape — close Typ3 workspace (only if open)
+    if (e.key === 'Escape' && typ3State.viewActive) {
+      e.preventDefault()
+      if (typ3NewFileOverlay && typ3NewFileOverlay.isConnected) {
+        typ3NewFileOverlay.parentNode?.removeChild(typ3NewFileOverlay)
+        typ3NewFileOverlay = null
       }
-    })
-  }
+      typ3SetViewActive(false)
+    }
+  })
+}
 
-  /* ── Typ3 View Component ───────────────────────────────────────────── */
+/* ── Typ3 View Component ───────────────────────────────────────────── */
 
-  function Typ3View (): HTMLElement {
-    const el = document.createElement('div')
-    el.id = 'typ3-view'
-    el.className = 'typ3-view typ3-view--hidden'
-    el.innerHTML =
+function Typ3View (): HTMLElement {
+  const el = document.createElement('div')
+  el.id = 'typ3-view'
+  el.className = 'typ3-view typ3-view--hidden'
+  el.innerHTML =
       '<div class="typ3-header">' +
       '<span class="typ3-view-title">Typ3</span>' +
       '<div class="typ3-file-menu-wrap">' +
@@ -4728,188 +4668,171 @@ let typ3NewFileOverlay: HTMLElement | null = null
       '</div>' +
       '</div>'
 
-    // Wire up File menu
-    const fileMenuBtn = el.querySelector('.typ3-file-menu-btn') as HTMLButtonElement
-    const fileDropdown = el.querySelector('.typ3-file-menu-dropdown') as HTMLElement
-    let fileMenuOpen = false
+  // Wire up File menu
+  const fileMenuBtn = el.querySelector('.typ3-file-menu-btn') as HTMLButtonElement
+  const fileDropdown = el.querySelector('.typ3-file-menu-dropdown') as HTMLElement
+  let fileMenuOpen = false
 
-    fileMenuBtn.addEventListener('click', (e: MouseEvent) => {
-      e.stopPropagation()
-      fileMenuOpen = !fileMenuOpen
-      fileDropdown.style.display = fileMenuOpen ? 'block' : 'none'
-    })
+  fileMenuBtn.addEventListener('click', (e: MouseEvent) => {
+    e.stopPropagation()
+    fileMenuOpen = !fileMenuOpen
+    fileDropdown.style.display = fileMenuOpen ? 'block' : 'none'
+  })
 
-    fileDropdown.addEventListener('click', (e: MouseEvent) => {
-      const btn = (e.target as HTMLElement).closest('.typ3-file-menu-item')
-      if (!btn) return
-      const action = btn.getAttribute('data-action')
-      fileMenuOpen = false
-      fileDropdown.style.display = 'none'
-      if (action === 'create') {
-        typ3OpenNewFileDialog()
-      } else if (action === 'open') {
-        typ3OpenFileDialogFromMenu()
-      } else if (action === 'save') {
-        const tabId = typ3State.activeTabId
-        if (tabId) typ3DoSave(tabId)
-      } else if (action === 'saveas') {
-        const tabId = typ3State.activeTabId
-        if (tabId) typ3DoSaveAs(tabId)
-      }
-    })
+  fileDropdown.addEventListener('click', (e: MouseEvent) => {
+    const btn = (e.target as HTMLElement).closest('.typ3-file-menu-item')
+    if (!btn) return
+    const action = btn.getAttribute('data-action')
+    fileMenuOpen = false
+    fileDropdown.style.display = 'none'
+    if (action === 'create') {
+      typ3OpenNewFileDialog()
+    } else if (action === 'open') {
+      typ3OpenFileDialogFromMenu()
+    } else if (action === 'save') {
+      const tabId = typ3State.activeTabId
+      if (tabId) typ3DoSave(tabId)
+    } else if (action === 'saveas') {
+      const tabId = typ3State.activeTabId
+      if (tabId) typ3DoSaveAs(tabId)
+    }
+  })
 
-    // Click outside closes the dropdown
-    document.addEventListener('click', () => {
-      fileMenuOpen = false
-      fileDropdown.style.display = 'none'
-    })
+  // Click outside closes the dropdown
+  document.addEventListener('click', () => {
+    fileMenuOpen = false
+    fileDropdown.style.display = 'none'
+  })
 
-    // Close Typ3 button
-    const closeBtn = el.querySelector('.typ3-view-close-btn') as HTMLButtonElement
-    closeBtn.addEventListener('click', (e: MouseEvent) => {
-      e.stopPropagation()
-      typ3SetViewActive(false)
-    })
+  // Close Typ3 button
+  const closeBtn = el.querySelector('.typ3-view-close-btn') as HTMLButtonElement
+  closeBtn.addEventListener('click', (e: MouseEvent) => {
+    e.stopPropagation()
+    typ3SetViewActive(false)
+  })
 
-    // Editor elements
-    const editor = el.querySelector('#typ3-editor-content') as HTMLTextAreaElement
-    const highlightLayer = el.querySelector('#typ3-highlight-layer') as HTMLDivElement
+  // Editor elements
+  const editor = el.querySelector('#typ3-editor-content') as HTMLTextAreaElement
+  const highlightLayer = el.querySelector('#typ3-highlight-layer') as HTMLDivElement
 
-    // Render editor content + syntax highlighting for the active file
-    function typ3RenderEditor () {
-      const activeId = typ3State.activeTabId
-      const active = activeId ? typ3GetFileById(activeId) : undefined
-      if (!editor) return
-      if (active) {
-        editor.value = active.content
-        editor.disabled = false
-        editor.focus()
-        // Syntax highlight
-        const info = typ3GetFormatInfo(active.format)
-        const syntax = info ? info.syntax : null
-        highlightLayer.innerHTML = typ3Highlight(active.content, syntax)
-        // Show sensitive file warning
-        const sensEl = el.querySelector('#typ3-status-sensitive') as HTMLSpanElement
-        if (active.isSensitive) {
-          sensEl.textContent = '⚠ Sensitive file — secrets may be exposed'
-          sensEl.style.display = 'inline'
-        } else {
-          sensEl.style.display = 'none'
-        }
-        // Status bar
-        const statusText = el.querySelector('#typ3-status-text') as HTMLSpanElement
-        const statusFormat = el.querySelector('#typ3-status-format') as HTMLSpanElement
-        const statusEncoding = el.querySelector('#typ3-status-encoding') as HTMLSpanElement
-        const statusLineEndings = el.querySelector('#typ3-status-lineendings') as HTMLSpanElement
-        const statusSize = el.querySelector('#typ3-status-size') as HTMLSpanElement
-        if (statusText) statusText.textContent = active.name
-        if (statusFormat) statusFormat.textContent = active.format.toUpperCase() + ' · ' + active.category
-        if (statusEncoding) statusEncoding.textContent = active.encoding
-        if (statusLineEndings) statusLineEndings.textContent = active.lineEndings.toUpperCase()
-        if (statusSize) statusSize.textContent = (active.size / 1024).toFixed(2) + ' KB'
+  // Render editor content + syntax highlighting for the active file
+  function typ3RenderEditor () {
+    const activeId = typ3State.activeTabId
+    const active = activeId ? typ3GetFileById(activeId) : undefined
+    if (!editor) return
+    if (active) {
+      editor.value = active.content
+      editor.disabled = false
+      editor.focus()
+      // Syntax highlight
+      const info = typ3GetFormatInfo(active.format)
+      const syntax = info ? info.syntax : null
+      highlightLayer.innerHTML = typ3Highlight(active.content, syntax)
+      // Show sensitive file warning
+      const sensEl = el.querySelector('#typ3-status-sensitive') as HTMLSpanElement
+      if (active.isSensitive) {
+        sensEl.textContent = '⚠ Sensitive file — secrets may be exposed'
+        sensEl.style.display = 'inline'
       } else {
-        editor.value = ''
-        editor.disabled = true
-        highlightLayer.innerHTML = ''
-        const sensEl = el.querySelector('#typ3-status-sensitive') as HTMLSpanElement
-        if (sensEl) sensEl.style.display = 'none'
+        sensEl.style.display = 'none'
+      }
+      // Status bar
+      const statusText = el.querySelector('#typ3-status-text') as HTMLSpanElement
+      const statusFormat = el.querySelector('#typ3-status-format') as HTMLSpanElement
+      const statusEncoding = el.querySelector('#typ3-status-encoding') as HTMLSpanElement
+      const statusLineEndings = el.querySelector('#typ3-status-lineendings') as HTMLSpanElement
+      const statusSize = el.querySelector('#typ3-status-size') as HTMLSpanElement
+      if (statusText) statusText.textContent = active.name
+      if (statusFormat) statusFormat.textContent = active.format.toUpperCase() + ' · ' + active.category
+      if (statusEncoding) statusEncoding.textContent = active.encoding
+      if (statusLineEndings) statusLineEndings.textContent = active.lineEndings.toUpperCase()
+      if (statusSize) statusSize.textContent = (active.size / 1024).toFixed(2) + ' KB'
+    } else {
+      editor.value = ''
+      editor.disabled = true
+      highlightLayer.innerHTML = ''
+      const sensEl = el.querySelector('#typ3-status-sensitive') as HTMLSpanElement
+      if (sensEl) sensEl.style.display = 'none'
+    }
+  }
+
+  // Sync scroll between textarea and highlight layer
+  editor.addEventListener('scroll', () => {
+    highlightLayer.scrollTop = editor.scrollTop
+    highlightLayer.scrollLeft = editor.scrollLeft
+  })
+
+  // Editor input tracking
+  editor.addEventListener('input', () => {
+    const tabId = typ3State.activeTabId
+    if (tabId) {
+      const file = typ3GetFileById(tabId)
+      if (file) {
+        file.content = editor.value
+        file.size = new TextEncoder().encode(editor.value).length
+        typ3SetDirty(tabId, true)
+        typ3RenderEditor() // re-highlight
       }
     }
+  })
 
-    // Sync scroll between textarea and highlight layer
-    editor.addEventListener('scroll', () => {
-      highlightLayer.scrollTop = editor.scrollTop
-      highlightLayer.scrollLeft = editor.scrollLeft
-    })
+  editor.addEventListener('focus', () => {
+    const tabId = typ3State.activeTabId
+    if (!tabId && typ3State.files.length > 0) {
+      typ3SwitchTab(typ3State.files[0].id)
+    }
+  })
 
-    // Editor input tracking
-    editor.addEventListener('input', () => {
-      const tabId = typ3State.activeTabId
-      if (tabId) {
-        const file = typ3GetFileById(tabId)
-        if (file) {
-          file.content = editor.value
-          file.size = new TextEncoder().encode(editor.value).length
-          typ3SetDirty(tabId, true)
-          typ3RenderEditor() // re-highlight
-        }
-      }
-    })
+  return el
+}
 
-    editor.addEventListener('focus', () => {
-      const tabId = typ3State.activeTabId
-      if (!tabId && typ3State.files.length > 0) {
-        typ3SwitchTab(typ3State.files[0].id)
-      }
-    })
+/* ── Register Typ3 View into SynCodeApp ────────────────────────────── */
 
-    return el
-  }
+// This is called from SynCodeApp after mount to inject Typ3 view into the DOM.
+function typ3InjectViewIntoApp () {
+  const root = document.getElementById('syn-harness-root')
+  if (!root) return
+  if (document.getElementById('typ3-view')) return
+  const typ3View = Typ3View()
+  root.appendChild(typ3View)
+  typ3AttachGlobalKeyboardShortcuts()
+}
 
-  /* ── Register Typ3 View into SynCodeApp ────────────────────────────── */
+;(window as unknown as { __typ3?: Typ3Api }).__typ3 = {
+  openTab: typ3OpenTab,
+  switchTab: typ3SwitchTab,
+  closeTab: typ3CloseTab,
+  openFileByPath: typ3OpenFileByPath,
+  doSave: typ3DoSave,
+  doSaveAs: typ3DoSaveAs,
+  setViewActive: typ3SetViewActive,
+  openNewFileDialog: typ3OpenNewFileDialog,
+  isViewActive: () => typ3State.viewActive,
+  getActiveFile: () => typ3State.activeTabId ? typ3GetFileById(typ3State.activeTabId) : undefined,
+  injectView: typ3InjectViewIntoApp,
+  attachKeyboard: typ3AttachGlobalKeyboardShortcuts
+} as unknown as Typ3Api
 
-  // This is called from SynCodeApp after mount to inject Typ3 view into the DOM.
-  function typ3InjectViewIntoApp () {
-    const root = document.getElementById('syn-harness-root')
-    if (!root) return
-    if (document.getElementById('typ3-view')) return
-    const typ3View = Typ3View()
-    root.appendChild(typ3View)
-    typ3AttachGlobalKeyboardShortcuts()
-  }
+/* ── Typ3 Agent Tool IPC Listeners ─────────────────────────────────── */
 
-  /* ── Expose cross-module Typ3 API ──────────────────────────────────── */
-
-  interface Typ3Api {
-    openTab: (path: string, content: string, name?: string, format?: string) => void
-    switchTab: (tabId: string) => void
-    closeTab: (tabId: string) => void
-    openFileByPath: (path: string) => void
-    doSave: () => void
-    doSaveAs: () => void
-    setViewActive: (active: boolean) => void
-    openNewFileDialog: () => void
-    isViewActive: () => boolean
-    getActiveFile: () => { id: string; path: string; name: string; format: string } | undefined
-    injectView: () => void
-    attachKeyboard: () => void
-  }
-
-  ;(window as unknown as { __typ3?: Typ3Api }).__typ3 = {
-    openTab: typ3OpenTab,
-    switchTab: typ3SwitchTab,
-    closeTab: typ3CloseTab,
-    openFileByPath: typ3OpenFileByPath,
-    doSave: typ3DoSave,
-    doSaveAs: typ3DoSaveAs,
-    setViewActive: typ3SetViewActive,
-    openNewFileDialog: typ3OpenNewFileDialog,
-    isViewActive: () => typ3State.viewActive,
-    getActiveFile: () => typ3State.activeTabId ? typ3GetFileById(typ3State.activeTabId) : undefined,
-    injectView: typ3InjectViewIntoApp,
-    attachKeyboard: typ3AttachGlobalKeyboardShortcuts
-  } as unknown as Typ3Api
-
-  /* ── Typ3 Agent Tool IPC Listeners ─────────────────────────────────── */
-
-  // Listen for commands from the agent tool backend (main process → renderer)
-  const electronForAgent = electronBridge()
-  if (electronForAgent && typeof electronForAgent.typ3IpcOn === 'function') {
-    electronForAgent.typ3IpcOn('typ3-agent:switch-tab', (...args: unknown[]) => {
-      const tabId = String(args[0])
-      typ3SwitchTab(tabId)
-      typ3SetViewActive(true)
-    })
-    electronForAgent.typ3IpcOn('typ3-agent:close-tab', (...args: unknown[]) => {
-      const tabId = String(args[0])
-      typ3CloseTab(tabId)
-    })
-    electronForAgent.typ3IpcOn('typ3-agent:open-file', async (...args: unknown[]) => {
-      const filePath = String(args[0])
-      await typ3OpenFileByPath(filePath)
-      typ3SetViewActive(true)
-    })
-  }
+// Listen for commands from the agent tool backend (main process → renderer)
+const electronForAgent = electronBridge()
+if (electronForAgent && typeof electronForAgent.typ3IpcOn === 'function') {
+  electronForAgent.typ3IpcOn('typ3-agent:switch-tab', (...args: unknown[]) => {
+    const tabId = String(args[0])
+    typ3SwitchTab(tabId)
+    typ3SetViewActive(true)
+  })
+  electronForAgent.typ3IpcOn('typ3-agent:close-tab', (...args: unknown[]) => {
+    const tabId = String(args[0])
+    typ3CloseTab(tabId)
+  })
+  electronForAgent.typ3IpcOn('typ3-agent:open-file', async (...args: unknown[]) => {
+    const filePath = String(args[0])
+    await typ3OpenFileByPath(filePath)
+    typ3SetViewActive(true)
+  })
+}
 
 export function SynCodeApp (): HTMLElement {
   const store = createHarnessStore()
@@ -5233,10 +5156,10 @@ export function SynCodeApp (): HTMLElement {
           }) as { session_id: string }
           await loadHarnessConfig(store).catch(() => {})
           // Reload sessions so the new one appears in the rail
-            const snapshot = await electron.storageSnapshot()
+          const snapshot = await electron.storageSnapshot()
           const list = (snapshot && snapshot.sessions) || []
           const [, setSessions] = store.sessions
-          setSessions(list.map((s: any, i: number) => ({
+          setSessions(list.map((s: unknown, i: number) => ({
             id: String(s.id ?? s.session_id ?? 'session-' + i),
             title: String(s.title ?? 'Session ' + (i + 1)),
             projectId: s.project_id ?? s.projectId ?? undefined,
@@ -5354,4 +5277,3 @@ export function mountSynCodeApp (container: HTMLElement): void {
   // Mount Typ3 view into the app after the root element is in the DOM
   typ3InjectViewIntoApp()
 }
-

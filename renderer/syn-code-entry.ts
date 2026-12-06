@@ -90,7 +90,7 @@ let useSolidJs = false
 // Syn exposes synAPI via contextBridge; the ported app expects window.electron.
 function buildElectronShim (): ElectronBridge | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const synAPI = (window as unknown as { synAPI?: unknown }).synAPI as any
+  const synAPI = (window as unknown as { synAPI?: unknown }).synAPI as unknown
   if (!synAPI) return undefined
 
   return {

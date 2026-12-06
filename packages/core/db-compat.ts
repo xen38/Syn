@@ -12,9 +12,9 @@ import type { Database as SqlJsNativeDatabase } from 'sql.js'
 
 export interface PreparedStatement {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  all(...args: unknown[]): any[]
+  all(...args: unknown[]): unknown[]
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  get(...args: unknown[]): any
+  get(...args: unknown[]): unknown
   run(...args: unknown[]): { changes: number; lastInsertRowid: number }
   bind: (...args: unknown[]) => void
   step: () => boolean

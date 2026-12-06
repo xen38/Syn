@@ -1,4 +1,4 @@
-const fs = require('fs');
+import fs from 'fs'
 fs.appendFileSync('renderer/style.css', `
 /* ── Tool Box Right Rail ── */
 .syn-harness-toolbox-header {
@@ -145,4 +145,4 @@ fs.appendFileSync('renderer/style.css', `
 
 .syn-harness-tool-card:hover { border-color: var(--border-focus); transform: translateY(-1px); }
 
-`); console.log('css-chunk5 done');
+`); console.log('css-chunk5 done')

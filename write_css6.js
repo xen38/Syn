@@ -1,4 +1,4 @@
-const fs = require('fs');
+import fs from 'fs'
 fs.appendFileSync('renderer/style.css', `
 /* ── Bottom Deck ── */
 .syn-harness-bottom-deck {
@@ -346,4 +346,4 @@ fs.appendFileSync('renderer/style.css', `
 /* ── Utilities ── */
 .syn-harness-hidden { display: none !important; }
 
-`); console.log('css-chunk6 done');
+`); console.log('css-chunk6 done')

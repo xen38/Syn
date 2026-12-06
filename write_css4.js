@@ -1,4 +1,4 @@
-const fs = require('fs');
+import fs from 'fs'
 fs.appendFileSync('renderer/style.css', `
 /* ── Center Stage ── */
 .syn-harness-agent-stage-box {
@@ -307,4 +307,4 @@ fs.appendFileSync('renderer/style.css', `
   stroke-width: 2;
 }
 
-`); console.log('css-chunk4 done');
+`); console.log('css-chunk4 done')

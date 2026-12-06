@@ -1,4 +1,4 @@
-const fs = require('fs');
+import fs from 'fs'
 fs.appendFileSync('renderer/style.css', `
 /* ── Theme Tokens ── */
 
@@ -131,4 +131,4 @@ fs.appendFileSync('renderer/style.css', `
   overflow: hidden;
 }
 
-`); console.log('css-chunk2 done');
+`); console.log('css-chunk2 done')

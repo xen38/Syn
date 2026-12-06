@@ -1,35 +1,35 @@
-const WebSocket = require('ws');
+import WebSocket from 'ws';
 
 (async () => {
   try {
-    const res = await fetch('http://localhost:9222/json');
-    const tabs = await res.json();
-    const page = tabs.find(t => t.type === 'page' && t.url.includes('index.html'));
-    if (!page) { console.log('No page target found'); process.exit(1); }
+    const res = await fetch('http://localhost:9222/json')
+    const tabs = await res.json()
+    const page = tabs.find(t => t.type === 'page' && t.url.includes('index.html'))
+    if (!page) { console.log('No page target found'); process.exit(1) }
 
-    const ws = new WebSocket(page.webSocketDebuggerUrl);
-    let msgId = 0;
+    const ws = new WebSocket(page.webSocketDebuggerUrl)
+    let msgId = 0
     const send = (method, params) => {
-      msgId++;
-      ws.send(JSON.stringify({ id: msgId, method, params }));
-      return msgId;
-    };
+      msgId++
+      ws.send(JSON.stringify({ id: msgId, method, params }))
+      return msgId
+    }
 
     ws.on('open', () => {
-      send('Runtime.enable');
-      send('DOM.enable');
-    });
+      send('Runtime.enable')
+      send('DOM.enable')
+    })
 
     ws.on('message', (data) => {
-      const msg = JSON.parse(data.toString());
+      const msg = JSON.parse(data.toString())
       if (msg.id === 1) {
-        send('DOM.querySelectorAll', { selector: '#bvGraphCanvas', nodeId: 1 });
+        send('DOM.querySelectorAll', { selector: '#bvGraphCanvas', nodeId: 1 })
       }
       if (msg.method === 'DOM.querySelectorAll' && msg.params && msg.params.selector === '#bvGraphCanvas') {
-        const nodeId = msg.result.nodeIds[0];
-        if (!nodeId) { console.log('Canvas not found'); ws.close(); return; }
-        send('DOM.getBoxModel', { nodeId });
-        send('Runtime.evaluate', { 
+        const nodeId = msg.result.nodeIds[0]
+        if (!nodeId) { console.log('Canvas not found'); ws.close(); return }
+        send('DOM.getBoxModel', { nodeId })
+        send('Runtime.evaluate', {
           expression: `
             (function() {
               const graphContainerEl = document.querySelector('#bvGraphContainer');
@@ -52,18 +52,18 @@ const WebSocket = require('ws');
             })()
           `,
           returnByValue: true
-        });
+        })
       }
       if (msg.method === 'Runtime.evaluate') {
-        console.log('Result:', msg.result.result.value);
-        ws.close();
-        process.exit(0);
+        console.log('Result:', msg.result.result.value)
+        ws.close()
+        process.exit(0)
       }
-    });
+    })
 
-    setTimeout(() => { ws.close(); process.exit(0); }, 5000);
+    setTimeout(() => { ws.close(); process.exit(0) }, 5000)
   } catch (e) {
-    console.error('Error:', e.message);
-    process.exit(1);
+    console.error('Error:', e.message)
+    process.exit(1)
   }
-})();
+})()

@@ -1,22 +1,22 @@
-﻿const electron = require('electron')
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell: electronShell } = electron
 import path from 'path'
 import fs from 'fs'
+import { exec } from 'child_process'
 import { IndexingEngine } from './packages/core/index'
 import * as brainmaxxing from './packages/core/brainmaxxing'
 import { findOpencodeDb, OpencodeAdapter } from './packages/adapters/opencode'
 import type { BrowserWindow as BrowserWindowType } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, Menu, shell as electronShell } from 'electron'
 
 // models.dev data for enriched model metadata (context, description, family, etc.)
 // Fetched via fetch() since @opencode-ai/models is ESM-only.
-let MODELS_DEV: Record<string, any> | null = null
+let MODELS_DEV: Record<string, unknown> | null = null
 async function initModelsDev (): Promise<void> {
   try {
     const res = await fetch('https://models.dev/models.json?type=all', {
       signal: AbortSignal.timeout(15_000)
     })
     if (res.ok) {
-      MODELS_DEV = await res.json() as Record<string, any>
+      MODELS_DEV = await res.json() as Record<string, unknown>
       console.log(`[syn] models.dev data loaded (${Object.keys(MODELS_DEV!).length} models)`)
     } else {
       console.warn('[syn] models.dev fetch failed: ' + res.status)
@@ -100,6 +100,41 @@ let INDEX_DB_PATH: string
 // Keyed by "providerType:modelId", each entry holds raw token context or 0 (unknown).
 let MODELS_SNAPSHOT: { models: Record<string, { context: number }> } = { models: {} }
 
+interface SynCodeModel {
+  id: string
+  provider: string
+  name: string
+  active: boolean
+  ctx?: string
+  effortLevels?: string[]
+  // Enriched model metadata from models.dev (https://models.opencode.ai)
+  providerName?: string // Display name of the provider (e.g. "NVIDIA NIM")
+  description?: string // Human-readable model description
+  family?: string // Model family (e.g. "nemotron", "claude")
+  reasoning?: boolean // Whether the model supports reasoning effort
+  toolCall?: boolean // Whether the model supports tool calling
+  temperature?: boolean // Whether temperature is supported
+  knowledge?: string // Knowledge cutoff date
+  releaseDate?: string // Release date
+  openWeights?: boolean // Whether weights are openly available
+  modalities?: { // Input/output modalities
+    input?: string[]
+    output?: string[]
+  }
+  limitOutput?: number // Max output tokens
+}
+
+interface SynCodeProvider {
+  id: string
+  name: string
+  type: string
+  apiKey: string
+  baseUrl?: string
+  active: boolean
+  autoFetch: boolean
+  models: SynCodeModel[]
+}
+
 interface SynCodeProvider {
   id: string
   name: string
@@ -119,20 +154,53 @@ interface SynCodeModel {
   ctx?: string
   effortLevels?: string[]
   // Enriched model metadata from models.dev (https://models.opencode.ai)
-  providerName?: string        // Display name of the provider (e.g. "NVIDIA NIM")
-  description?: string         // Human-readable model description
-  family?: string              // Model family (e.g. "nemotron", "claude")
-  reasoning?: boolean          // Whether the model supports reasoning effort
-  toolCall?: boolean           // Whether the model supports tool calling
-  temperature?: boolean        // Whether temperature is supported
-  knowledge?: string           // Knowledge cutoff date
-  releaseDate?: string         // Release date
-  openWeights?: boolean        // Whether weights are openly available
-  modalities?: {               // Input/output modalities
+  providerName?: string // Display name of the provider (e.g. "NVIDIA NIM")
+  description?: string // Human-readable model description
+  family?: string // Model family (e.g. "nemotron", "claude")
+  reasoning?: boolean // Whether the model supports reasoning effort
+  toolCall?: boolean // Whether the model supports tool calling
+  temperature?: boolean // Whether temperature is supported
+  knowledge?: string // Knowledge cutoff date
+  releaseDate?: string // Release date
+  openWeights?: boolean // Whether weights are openly available
+  modalities?: { // Input/output modalities
     input?: string[]
     output?: string[]
   }
-  limitOutput?: number         // Max output tokens
+  limitOutput?: number // Max output tokens
+}interface SynCodeProvider {
+  id: string
+  name: string
+  type: string
+  apiKey: string
+  baseUrl?: string
+  active: boolean
+  autoFetch: boolean
+  models: SynCodeModel[]
+}
+
+interface SynCodeModel {
+  id: string
+  provider: string
+  name: string
+  active: boolean
+  ctx?: string
+  effortLevels?: string[]
+  // Enriched model metadata from models.dev (https://models.opencode.ai)
+  providerName?: string // Display name of the provider (e.g. "NVIDIA NIM")
+  description?: string // Human-readable model description
+  family?: string // Model family (e.g. "nemotron", "claude")
+  reasoning?: boolean // Whether the model supports reasoning effort
+  toolCall?: boolean // Whether the model supports tool calling
+  temperature?: boolean // Whether temperature is supported
+  knowledge?: string // Knowledge cutoff date
+  releaseDate?: string // Release date
+  openWeights?: boolean // Whether weights are openly available
+  modalities?: { // Input/output modalities
+    input?: string[]
+    output?: string[]
+  }
+  limitOutput?: number // Max output tokens
 }
 
 interface SynCodeProject {
@@ -282,7 +350,6 @@ function createWindow (): void {
   })
 }
 
-
 // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Session-start hook: inject brain/index.md ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 // Reads brain/index.md (rebuilt by watchBrainIndex) and exposes it via
 // synAPI.getBrainIndex() so the renderer can present the vault at launch.
@@ -307,7 +374,7 @@ function watchBrainIndex (): void {
     fs.watch(brainDir, { recursive: true }, (eventType, filename) => {
       if (!filename || !filename.endsWith('.md')) return
       // Skip index.md changes ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â rebuildIndex() writes index.md itself, which
-      // would otherwise trigger another watch event ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ infinite loop.
+      // would otherwise trigger another watch event ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ infinite loop.
       if (filename === 'index.md') return
       // Debounce: batch rapid file changes into a single rebuild
       if (rebuildIndexTimer) clearTimeout(rebuildIndexTimer)
@@ -324,7 +391,7 @@ function watchBrainIndex (): void {
   } catch (e) {
     console.error('[syn] Failed to watch brain/:', (e as Error).message)
   }
-  }
+}
 // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Single-instance lock ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 // Note: electron.app is not available at module scope inside Electron main.
 // The lock is checked inside app.whenReady() instead.
@@ -440,7 +507,7 @@ ipcMain.handle('db:health', async () => {
 })
 
 // IPC: Rebuild index database from source archives (Gate G7)
-ipcMain.handle('db:rebuild', async (_event: any, preserveCorrupt = true) => {
+ipcMain.handle('db:rebuild', async (_event: unknown, preserveCorrupt = true) => {
   if (engine.dbHealth === 'healthy') {
     return { status: 'no-rebuild-needed', health: engine.dbHealth }
   }
@@ -449,7 +516,7 @@ ipcMain.handle('db:rebuild', async (_event: any, preserveCorrupt = true) => {
 })
 
 // IPC: Update configuration
-ipcMain.handle('config:set', async (_event: any, updates: Partial<SynConfig>) => {
+ipcMain.handle('config:set', async (_event: unknown, updates: Partial<SynConfig>) => {
   config = { ...config, ...updates }
   saveConfig()
   return config
@@ -463,7 +530,7 @@ ipcMain.handle('syn-code:providers:get', async () => {
 })
 
 // IPC: Save/update all Syn Code providers (replace the whole list)
-ipcMain.handle('syn-code:providers:set', async (_event: any, providers: SynCodeProvider[]) => {
+ipcMain.handle('syn-code:providers:set', async (_event: unknown, providers: SynCodeProvider[]) => {
   config.synCodeProviders = providers
   // Derive active models list from providers (only active models from active providers)
   const models: SynCodeModel[] = []
@@ -481,7 +548,7 @@ ipcMain.handle('syn-code:providers:set', async (_event: any, providers: SynCodeP
 })
 
 // IPC: Update a single provider (by id)
-ipcMain.handle('syn-code:provider:set', async (_event: any, provider: SynCodeProvider) => {
+ipcMain.handle('syn-code:provider:set', async (_event: unknown, provider: SynCodeProvider) => {
   const idx = config.synCodeProviders.findIndex(p => p.id === provider.id)
   if (idx >= 0) {
     config.synCodeProviders[idx] = provider
@@ -493,7 +560,7 @@ ipcMain.handle('syn-code:provider:set', async (_event: any, provider: SynCodePro
 })
 
 // IPC: Delete a provider (by id)
-ipcMain.handle('syn-code:provider:delete', async (_event: any, providerId: string) => {
+ipcMain.handle('syn-code:provider:delete', async (_event: unknown, providerId: string) => {
   config.synCodeProviders = config.synCodeProviders.filter(p => p.id !== providerId)
   config.synCodeModels = config.synCodeModels.filter(m => m.provider !== providerId)
   saveConfig()
@@ -501,7 +568,7 @@ ipcMain.handle('syn-code:provider:delete', async (_event: any, providerId: strin
 })
 
 // IPC: Auto-fetch models for a provider (calls the provider's models API)
-ipcMain.handle('syn-code:models:fetch', async (_event: any, providerId: string) => {
+ipcMain.handle('syn-code:models:fetch', async (_event: unknown, providerId: string) => {
   const provider = config.synCodeProviders.find(p => p.id === providerId)
   if (!provider) {
     return { ok: false, error: `Provider not found: ${providerId}` }
@@ -523,7 +590,7 @@ ipcMain.handle('syn-code:models:fetch', async (_event: any, providerId: string) 
 })
 
 // IPC: Toggle a model's active state
-ipcMain.handle('syn-code:model:toggle', async (_event: any, { modelId, active }: { modelId: string; active: boolean }) => {
+ipcMain.handle('syn-code:model:toggle', async (_event: unknown, { modelId, active }: { modelId: string; active: boolean }) => {
   const m = config.synCodeModels.find(x => x.id === modelId)
   if (m) {
     m.active = active
@@ -538,7 +605,7 @@ ipcMain.handle('syn-code:projects:get', async () => {
 })
 
 // IPC: Save a project (create or update)
-ipcMain.handle('syn-code:projects:set', async (_event: any, project: SynCodeProject) => {
+ipcMain.handle('syn-code:projects:set', async (_event: unknown, project: SynCodeProject) => {
   const idx = config.synCodeProjects.findIndex(p => p.id === project.id)
   if (idx >= 0) {
     config.synCodeProjects[idx] = project
@@ -550,7 +617,7 @@ ipcMain.handle('syn-code:projects:set', async (_event: any, project: SynCodeProj
 })
 
 // IPC: Delete a project (by id)
-ipcMain.handle('syn-code:project:delete', async (_event: any, projectId: string) => {
+ipcMain.handle('syn-code:project:delete', async (_event: unknown, projectId: string) => {
   config.synCodeProjects = config.synCodeProjects.filter(p => p.id !== projectId)
   saveConfig()
   return { ok: true }
@@ -580,7 +647,6 @@ function runModelsSnapshotRefresh (): void {
     console.warn('[syn] update-models-snapshot.ts not found at ' + scriptPath)
     return
   }
-  const { exec } = require('child_process')
   exec('npx tsx "' + scriptPath + '"', { cwd: __dirname }, (e: Error | null) => {
     if (e) {
       console.warn('[syn] Models snapshot refresh skipped:', e.message)
@@ -607,7 +673,7 @@ function snapshotContextFor (providerType: string, modelId: string): string | un
 
 // Look up enriched model metadata from models.dev data.
 // Returns undefined if data isn't loaded or model isn't found.
-function modelsDevModelFor (providerType: string, modelId: string): any | undefined {
+function modelsDevModelFor (providerType: string, modelId: string): unknown | undefined {
   if (!MODELS_DEV) return undefined
   try {
     // SDK keys are "provider/modelId" (e.g. "nvidia/nemotron-3-ultra-550b-a55b").
@@ -621,21 +687,16 @@ function modelsDevModelFor (providerType: string, modelId: string): any | undefi
   }
 }
 
-// Provider logo URL from models.dev.
-function providerLogoUrl (providerId: string): string {
-  return 'https://models.dev/logos/' + providerId + '.svg'
-}
-
 // Fetch models offered by a provider via its models API endpoint.
 async function fetchProviderModels (provider: SynCodeProvider): Promise<SynCodeModel[]> {
   const base = provider.baseUrl || providerBaseUrl(provider.type)
   const url = base + '/models'
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   // NVIDIA NIM uses Authorization: Bearer <api-key>
-  if (provider.apiKey) headers['Authorization'] = 'Bearer ' + provider.apiKey
+  if (provider.apiKey) headers.Authorization = 'Bearer ' + provider.apiKey
   // OpenAI-compatible providers also use Bearer
   if (provider.type === 'openai' || provider.type === 'nvidia' || provider.type === 'deepseek' || provider.type === 'mistral') {
-    headers['Authorization'] = 'Bearer ' + provider.apiKey
+    headers.Authorization = 'Bearer ' + provider.apiKey
   }
   // NVIDIA NIM may also require the NVIDIA-API-KEY header
   if (provider.type === 'nvidia') {
@@ -654,7 +715,7 @@ async function fetchProviderModels (provider: SynCodeProvider): Promise<SynCodeM
     throw new Error(`Provider models fetch failed: ${res.status} ${res.statusText}`)
   }
   const data = await res.json()
-  const modelList: any[] = Array.isArray(data) ? data : (data?.data || data?.models || [])
+  const modelList: unknown[] = Array.isArray(data) ? data : (data?.data || data?.models || [])
   const models: SynCodeModel[] = []
   for (const m of modelList) {
     const modelId = m.id || m.name || String(m)
@@ -696,47 +757,47 @@ async function fetchProviderModels (provider: SynCodeProvider): Promise<SynCodeM
 // Return the base models API URL for a provider type (default OpenAI-compatible).
 function providerBaseUrl (type: string): string {
   switch (type) {
-    case 'anthropic': return 'https://api.anthropic.com/v1'
-    case 'openai': return 'https://api.openai.com/v1'
-    case 'google': return 'https://generativelanguage.googleapis.com/v1beta'
-    case 'deepseek': return 'https://api.deepseek.com/v1'
-    case 'mistral': return 'https://api.mistral.ai/v1'
-    case 'ollama': return 'http://localhost:11434'
-    case 'openrouter': return 'https://openrouter.ai/api/v1'
-    case 'nvidia': return 'https://integrate.api.nvidia.com/v1'
-    case 'groq': return 'https://api.groq.com/openai/v1'
-    case 'togetherai': return 'https://api.together.xyz/v1'
-    case 'xai': return 'https://api.x.ai/v1'
-    case 'cohere': return 'https://api.cohere.ai/v1'
-    case 'deepinfra': return 'https://api.deepinfra.com/v1/openai'
-    case 'azure': return ''
-    case 'amazon-bedrock': return ''
-    case 'meta': return 'https://api.meta.ai/v1'
-    case 'fireworks': return 'https://api.fireworks.ai/inference/v1'
-    case 'cloudflare-workers-ai': return ''
-    case 'cerebras': return 'https://api.cerebras.ai/v1'
-    case 'moonshot': return 'https://api.moonshot.ai/v1'
-    case 'zai': return 'https://api.z.ai/api/paas/v4'
-    case 'minimax': return 'https://api.minimax.io/v1'
-    case 'venice': return 'https://api.venice.ai/api/v1'
-    case 'digitalocean': return 'https://inference.do-ai.run/v1'
-    case 'baseten': return 'https://inference.baseten.co/v1'
-    case 'vercel-ai-gateway': return 'https://ai-gateway.vercel.sh/v1'
-    case 'alibaba': return ''
-    case 'assemblyai': return ''
-    case 'byteplus': return ''
-    case 'cartesia': return ''
-    case 'deepgram': return ''
-    case 'elevenlabs': return ''
-    case 'opencode': return 'https://opencode.ai/inference/systemone/v1'
-    case 'typesafe-ai': return 'https://api.typesafe.ai/v1'
-    case 'volcengine': return ''
-    default: return 'https://api.openai.com/v1'
+  case 'anthropic': return 'https://api.anthropic.com/v1'
+  case 'openai': return 'https://api.openai.com/v1'
+  case 'google': return 'https://generativelanguage.googleapis.com/v1beta'
+  case 'deepseek': return 'https://api.deepseek.com/v1'
+  case 'mistral': return 'https://api.mistral.ai/v1'
+  case 'ollama': return 'http://localhost:11434'
+  case 'openrouter': return 'https://openrouter.ai/api/v1'
+  case 'nvidia': return 'https://integrate.api.nvidia.com/v1'
+  case 'groq': return 'https://api.groq.com/openai/v1'
+  case 'togetherai': return 'https://api.together.xyz/v1'
+  case 'xai': return 'https://api.x.ai/v1'
+  case 'cohere': return 'https://api.cohere.ai/v1'
+  case 'deepinfra': return 'https://api.deepinfra.com/v1/openai'
+  case 'azure': return ''
+  case 'amazon-bedrock': return ''
+  case 'meta': return 'https://api.meta.ai/v1'
+  case 'fireworks': return 'https://api.fireworks.ai/inference/v1'
+  case 'cloudflare-workers-ai': return ''
+  case 'cerebras': return 'https://api.cerebras.ai/v1'
+  case 'moonshot': return 'https://api.moonshot.ai/v1'
+  case 'zai': return 'https://api.z.ai/api/paas/v4'
+  case 'minimax': return 'https://api.minimax.io/v1'
+  case 'venice': return 'https://api.venice.ai/api/v1'
+  case 'digitalocean': return 'https://inference.do-ai.run/v1'
+  case 'baseten': return 'https://inference.baseten.co/v1'
+  case 'vercel-ai-gateway': return 'https://ai-gateway.vercel.sh/v1'
+  case 'alibaba': return ''
+  case 'assemblyai': return ''
+  case 'byteplus': return ''
+  case 'cartesia': return ''
+  case 'deepgram': return ''
+  case 'elevenlabs': return ''
+  case 'opencode': return 'https://opencode.ai/inference/systemone/v1'
+  case 'typesafe-ai': return 'https://api.typesafe.ai/v1'
+  case 'volcengine': return ''
+  default: return 'https://api.openai.com/v1'
   }
 }
 
 // IPC: Add a harness directory (register as indexing source)
-ipcMain.handle('harness:add', async (_event: any, dirPath: string, harness?: string) => {
+ipcMain.handle('harness:add', async (_event: unknown, dirPath: string, harness?: string) => {
   try {
     const normalized = path.resolve(dirPath)
     if (!fs.existsSync(normalized)) {
@@ -760,7 +821,7 @@ ipcMain.handle('harness:add', async (_event: any, dirPath: string, harness?: str
 })
 
 // IPC: Remove a harness directory
-ipcMain.handle('harness:remove', async (_event: any, dirPath: string) => {
+ipcMain.handle('harness:remove', async (_event: unknown, dirPath: string) => {
   try {
     const normalized = path.resolve(dirPath)
     engine.removeSource(normalized)
@@ -804,7 +865,7 @@ ipcMain.handle('harness:settings:get', async () => {
 })
 
 // IPC: Set enabled state for a single harness
-ipcMain.handle('harness:settings:set', async (_event: any, name: string, enabled: boolean) => {
+ipcMain.handle('harness:settings:set', async (_event: unknown, name: string, enabled: boolean) => {
   try {
     config.harnessSettings = { ...config.harnessSettings, [name]: !!enabled }
     saveConfig()
@@ -828,7 +889,7 @@ ipcMain.handle('dialog:openFolder', async () => {
 })
 
 // IPC: List sessions (optionally filtered by source path)
-ipcMain.handle('session:list', async (_event: any, sourcePath?: string) => {
+ipcMain.handle('session:list', async (_event: unknown, sourcePath?: string) => {
   try {
     const enabled = getEnabledHarnesses()
     let sessions: { session_id: string; title: string; harness: string; source_path: string; file_path: string; created_at: string; indexed_at: string; project_id?: string | null }[]
@@ -857,7 +918,7 @@ ipcMain.handle('session:list', async (_event: any, sourcePath?: string) => {
 })
 
 // IPC: List all sessions across all sources. Optional `harness` filter limits results.
-ipcMain.handle('session:listAll', async (_event: any, args?: { harness?: string }) => {
+ipcMain.handle('session:listAll', async (_event: unknown, args?: { harness?: string }) => {
   try {
     const harness = args?.harness || null
     const sessions = engine.listSessions({
@@ -882,7 +943,7 @@ ipcMain.handle('session:listAll', async (_event: any, args?: { harness?: string 
 })
 
 // IPC: Read a single session by session ID
-ipcMain.handle('session:read', async (_event: any, sessionId: string) => {
+ipcMain.handle('session:read', async (_event: unknown, sessionId: string) => {
   try {
     const session = engine.getSession(sessionId)
     if (!session) {
@@ -965,7 +1026,7 @@ ipcMain.handle('harness:autodetect', async () => {
 })
 
 // IPC: Index a source explicitly
-ipcMain.handle('source:index', async (_event: any, sourceId: number) => {
+ipcMain.handle('source:index', async (_event: unknown, sourceId: number) => {
   try {
     const result = await engine.indexSource(sourceId)
     return result
@@ -976,7 +1037,7 @@ ipcMain.handle('source:index', async (_event: any, sourceId: number) => {
 })
 
 // IPC: Index all sources
-ipcMain.handle('source:indexAll', async (_event: any, options: { batchSize?: number } = {}) => {
+ipcMain.handle('source:indexAll', async (_event: unknown, options: { batchSize?: number } = {}) => {
   try {
     return await engine.indexAllSources(options)
   } catch (e) {
@@ -986,7 +1047,7 @@ ipcMain.handle('source:indexAll', async (_event: any, options: { batchSize?: num
 })
 
 // IPC: Incremental indexing (check for new/modified/deleted)
-ipcMain.handle('source:incrementalIndex', async (_event: any, options: { batchSize?: number } = {}) => {
+ipcMain.handle('source:incrementalIndex', async (_event: unknown, options: { batchSize?: number } = {}) => {
   try {
     return await engine.incrementalIndex(options)
   } catch (e) {
@@ -997,7 +1058,7 @@ ipcMain.handle('source:incrementalIndex', async (_event: any, options: { batchSi
 
 // IPC: Search across all sessions (FTS5 via IndexingEngine)
 // Synchronous search ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no worker needed since FTS5 queries are fast.
-ipcMain.handle('session:search', async (_event: any, query: string, options: Record<string, unknown> = {}) => {
+ipcMain.handle('session:search', async (_event: unknown, query: string, options: Record<string, unknown> = {}) => {
   try {
     // Coerce and validate search filter types before handing to the engine.
     const limit = Number.isFinite(Number(options.limit)) ? Number(options.limit) : 50
@@ -1042,7 +1103,7 @@ ipcMain.handle('session:search', async (_event: any, query: string, options: Rec
 })
 
 // IPC: Get context around a message
-ipcMain.handle('session:getContext', async (_event: any, sessionId: string, messageIndex: number, before = 5, after = 5) => {
+ipcMain.handle('session:getContext', async (_event: unknown, sessionId: string, messageIndex: number, before = 5, after = 5) => {
   try {
     return engine.getContext(sessionId, messageIndex, before, after)
   } catch (e) {
@@ -1051,7 +1112,7 @@ ipcMain.handle('session:getContext', async (_event: any, sessionId: string, mess
 })
 
 // IPC: Remove a session from the index (undoable via refresh/re-index)
-ipcMain.handle('session:delete', async (_event: any, sessionId: string) => {
+ipcMain.handle('session:delete', async (_event: unknown, sessionId: string) => {
   try {
     engine.removeSession(sessionId)
     return { success: true }
@@ -1063,12 +1124,12 @@ ipcMain.handle('session:delete', async (_event: any, sessionId: string) => {
 // IPC: Archive deletion is disabled by default (G2 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â preserve source archives).
 // Returns an unsupported error; no filesystem deletion is performed.
 // Keep index-only `session:delete` for reversible removal from the search index.
-ipcMain.handle('session:deleteFile', async (_event: any, sessionId: string) => {
+ipcMain.handle('session:deleteFile', async (_event: unknown, sessionId: string) => {
   throw new Error(`Archive deletion is not supported: session:deleteFile is disabled (session ${sessionId}). Use session:delete for index-only removal.`)
 })
 
 // IPC: Create a new session (for new conversations started from Syn Code)
-ipcMain.handle('session:create', async (_event: any, params: {
+ipcMain.handle('session:create', async (_event: unknown, params: {
   sessionId: string
   title?: string
   harness?: string
@@ -1118,7 +1179,7 @@ ipcMain.handle('brain:index', async () => {
   }
 })
 
-ipcMain.handle('brain:read', async (_event: any, relativePath: string) => {
+ipcMain.handle('brain:read', async (_event: unknown, relativePath: string) => {
   try {
     return brainmaxxing.brainRead(relativePath)
   } catch (e) {
@@ -1126,7 +1187,7 @@ ipcMain.handle('brain:read', async (_event: any, relativePath: string) => {
   }
 })
 
-ipcMain.handle('brain:write', async (_event: any, relativePath: string, content: string) => {
+ipcMain.handle('brain:write', async (_event: unknown, relativePath: string, content: string) => {
   try {
     const result = await brainmaxxing.brainWrite(relativePath, content)
     // Keep the in-memory brainIndexMd cache in sync when index.md is written,
@@ -1156,7 +1217,7 @@ ipcMain.handle('brain:nextSerial', async () => {
   }
 })
 
-ipcMain.handle('brain:reflect', async (_event: any, sessionId: string) => {
+ipcMain.handle('brain:reflect', async (_event: unknown, sessionId: string) => {
   try {
     return brainmaxxing.reflect(sessionId, engine)
   } catch (e) {
@@ -1180,7 +1241,7 @@ ipcMain.handle('brain:ruminate', async () => {
   }
 })
 
-ipcMain.handle('brain:plan', async (_event: any, task: string) => {
+ipcMain.handle('brain:plan', async (_event: unknown, task: string) => {
   try {
     return brainmaxxing.plan(task, engine)
   } catch (e) {
@@ -1188,7 +1249,7 @@ ipcMain.handle('brain:plan', async (_event: any, task: string) => {
   }
 })
 
-ipcMain.handle('brain:review', async (_event: any, content: string) => {
+ipcMain.handle('brain:review', async (_event: unknown, content: string) => {
   try {
     return brainmaxxing.review(content, engine)
   } catch (e) {
@@ -1196,7 +1257,7 @@ ipcMain.handle('brain:review', async (_event: any, content: string) => {
   }
 })
 
-ipcMain.handle('brain:rename', async (_event: any, oldPath: string, newPath: string) => {
+ipcMain.handle('brain:rename', async (_event: unknown, oldPath: string, newPath: string) => {
   try {
     return brainmaxxing.brainRename(oldPath, newPath)
   } catch (e) {
@@ -1204,7 +1265,7 @@ ipcMain.handle('brain:rename', async (_event: any, oldPath: string, newPath: str
   }
 })
 
-ipcMain.handle('brain:delete', async (_event: any, relativePath: string) => {
+ipcMain.handle('brain:delete', async (_event: unknown, relativePath: string) => {
   try {
     return brainmaxxing.brainDelete(relativePath)
   } catch (e) {
@@ -1212,7 +1273,7 @@ ipcMain.handle('brain:delete', async (_event: any, relativePath: string) => {
   }
 })
 
-ipcMain.handle('brain:import', async (_event: any, sourcePath: string) => {
+ipcMain.handle('brain:import', async (_event: unknown, sourcePath: string) => {
   try {
     return brainmaxxing.brainImport(sourcePath)
   } catch (e) {
@@ -1220,7 +1281,7 @@ ipcMain.handle('brain:import', async (_event: any, sourcePath: string) => {
   }
 })
 
-ipcMain.handle('brain:setDir', async (_event: any, newDir: string) => {
+ipcMain.handle('brain:setDir', async (_event: unknown, newDir: string) => {
   try {
     brainmaxxing.setBrainDir(newDir)
     return { ok: true, path: brainmaxxing.BRAIN_DIR }
@@ -1241,7 +1302,7 @@ ipcMain.handle('dialog:openFile', async () => {
   return null
 })
 
-ipcMain.handle('shell:showItemInFolder', async (_event: any, fullPath: string) => {
+ipcMain.handle('shell:showItemInFolder', async (_event: unknown, fullPath: string) => {
   await electronShell.showItemInFolder(fullPath)
   return { ok: true }
 })
@@ -1249,13 +1310,13 @@ ipcMain.handle('shell:showItemInFolder', async (_event: any, fullPath: string) =
 // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Syn Code IPC handlers ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 
 // IPC: Get a draft value by key
-ipcMain.handle('syn-code:draft:get', async (_event: any, key: string) => {
+ipcMain.handle('syn-code:draft:get', async (_event: unknown, key: string) => {
   const drafts = readDrafts()
   return { value: drafts[key] ?? null }
 })
 
 // IPC: Set a draft value by key
-ipcMain.handle('syn-code:draft:set', async (_event: any, key: string, value: string, strict: boolean) => {
+ipcMain.handle('syn-code:draft:set', async (_event: unknown, key: string, value: string, _strict: boolean) => {
   const drafts = readDrafts()
   drafts[key] = value
   writeDrafts(drafts)
@@ -1263,7 +1324,7 @@ ipcMain.handle('syn-code:draft:set', async (_event: any, key: string, value: str
 })
 
 // IPC: Delete a draft by key
-ipcMain.handle('syn-code:draft:delete', async (_event: any, key: string) => {
+ipcMain.handle('syn-code:draft:delete', async (_event: unknown, key: string) => {
   const drafts = readDrafts()
   delete drafts[key]
   writeDrafts(drafts)
@@ -1271,27 +1332,27 @@ ipcMain.handle('syn-code:draft:delete', async (_event: any, key: string) => {
 })
 
 // IPC: Put a draft blob (returns an id)
-ipcMain.handle('syn-code:draft:blob:put', async (_event: any, data: Buffer) => {
+ipcMain.handle('syn-code:draft:blob:put', async (_event: unknown, data: Buffer) => {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   writeDraftBlob(id, Buffer.from(data))
   return { id }
 })
 
 // IPC: Get a draft blob by id
-ipcMain.handle('syn-code:draft:blob:get', async (_event: any, id: string) => {
+ipcMain.handle('syn-code:draft:blob:get', async (_event: unknown, id: string) => {
   const blob = readDraftBlob(id)
   return blob ? { data: Array.from(blob) } : null
 })
 
 // IPC: Get all storage items for a namespace (mapped to Syn config)
-ipcMain.handle('syn-code:storage:items', async (_event: any, name: string) => {
+ipcMain.handle('syn-code:storage:items', async (_event: unknown, name: string) => {
   const storage = (config as SynConfig & { synCodeStorage?: Record<string, Record<string, string>> }).synCodeStorage || {}
   const items = storage[name] || {}
   return { items, revision: 0 }
 })
 
 // IPC: Update storage items for a namespace (mapped to Syn config)
-ipcMain.handle('syn-code:storage:update', async (_event: any, name: string, insert: Record<string, string>, remove: string[]) => {
+ipcMain.handle('syn-code:storage:update', async (_event: unknown, name: string, insert: Record<string, string>, remove: string[]) => {
   const cfg = config as SynConfig & { synCodeStorage?: Record<string, Record<string, string>> }
   if (!cfg.synCodeStorage) cfg.synCodeStorage = {}
   if (!cfg.synCodeStorage[name]) cfg.synCodeStorage[name] = {}
@@ -1303,7 +1364,7 @@ ipcMain.handle('syn-code:storage:update', async (_event: any, name: string, inse
 })
 
 // IPC: Clear all storage items for a namespace (mapped to Syn config)
-ipcMain.handle('syn-code:storage:clear', async (_event: any, name: string) => {
+ipcMain.handle('syn-code:storage:clear', async (_event: unknown, name: string) => {
   const cfg = config as SynConfig & { synCodeStorage?: Record<string, Record<string, string>> }
   if (cfg.synCodeStorage) delete cfg.synCodeStorage[name]
   saveConfig()
@@ -1360,7 +1421,7 @@ ipcMain.handle('syn-code:service-discover', async () => {
 })
 
 // IPC: Ensure a service is available
-ipcMain.handle('syn-code:ensure-service', async (_event: any, options: Record<string, unknown>) => {
+ipcMain.handle('syn-code:ensure-service', async (_event: unknown, options: Record<string, unknown>) => {
   const serviceId = String(options.serviceId || 'indexing-engine')
   try {
     switch (serviceId) {
@@ -1393,7 +1454,7 @@ type SynCodePlugin = {
 }
 
 // IPC: Register a Syn Code plugin
-ipcMain.handle('syn-code:register-plugin', async (_event: any, manifest: Record<string, unknown>, entrypoint: string) => {
+ipcMain.handle('syn-code:register-plugin', async (_event: unknown, manifest: Record<string, unknown>, entrypoint: string) => {
   try {
     const cfg = config as SynConfig & { synCodePlugins?: SynCodePlugin[] }
     if (!cfg.synCodePlugins) cfg.synCodePlugins = []
@@ -1419,7 +1480,7 @@ ipcMain.handle('syn-code:register-plugin', async (_event: any, manifest: Record<
 })
 
 // IPC: Enable a Syn Code plugin
-ipcMain.handle('syn-code:enable-plugin', async (_event: any, id: string) => {
+ipcMain.handle('syn-code:enable-plugin', async (_event: unknown, id: string) => {
   try {
     const cfg = config as SynConfig & { synCodePlugins?: SynCodePlugin[] }
     if (!cfg.synCodePlugins) return { ok: false, error: 'No plugins registered' }
@@ -1434,7 +1495,7 @@ ipcMain.handle('syn-code:enable-plugin', async (_event: any, id: string) => {
 })
 
 // IPC: Disable a Syn Code plugin
-ipcMain.handle('syn-code:disable-plugin', async (_event: any, id: string) => {
+ipcMain.handle('syn-code:disable-plugin', async (_event: unknown, id: string) => {
   try {
     const cfg = config as SynConfig & { synCodePlugins?: SynCodePlugin[] }
     if (!cfg.synCodePlugins) return { ok: false, error: 'No plugins registered' }
@@ -1483,7 +1544,7 @@ ipcMain.handle('syn-code:server-stop', async () => {
 
 // IPC: Invoke an HTTP API route (optional localhost-only REST surface)
 // Routes map to internal Syn IPC handlers; no standalone HTTP port needed.
-ipcMain.handle('syn-code:http-invoke', async (_event: any, route: string, payload: Record<string, unknown>) => {
+ipcMain.handle('syn-code:http-invoke', async (_event: unknown, route: string, payload: Record<string, unknown>) => {
   try {
     // Optional: route to internal handlers based on path prefix
     if (route.startsWith('/api/syn-code/session')) {
@@ -1552,7 +1613,7 @@ async function handleChatInvoke (payload: Record<string, unknown>) {
       agentText = await callProviderChat(activeProviderId, activeModelId, messages, enabledTools)
     } else {
       // Fallback to brain:plan when no provider/model is selected
-      const agentResult: any = await brainmaxxing.plan(message, engine)
+      const agentResult: unknown = await brainmaxxing.plan(message, engine)
       agentText = typeof agentResult === 'string'
         ? agentResult
         : (agentResult?.response || agentResult?.content || JSON.stringify(agentResult))
@@ -1590,7 +1651,7 @@ async function handleChatInvoke (payload: Record<string, unknown>) {
 
 // â”€â”€ Tool definitions (OpenAI-compatible) â”€â”€
 // These tell the model what tools it can call to interact with the local system.
-const TOOL_DEFINITIONS: Record<string, any> = {
+const TOOL_DEFINITIONS: Record<string, unknown> = {
   read_file: {
     type: 'function',
     function: {
@@ -1621,7 +1682,7 @@ const TOOL_DEFINITIONS: Record<string, any> = {
   }
 }
 
-function toolsForProvider (providerType: string, enabledTools: string[]): any[] {
+function toolsForProvider (providerType: string, enabledTools: string[]): unknown[] {
   // NVIDIA NIM may not support tool calling; only include tools if the provider type supports it
   // For now, include tools for all OpenAI-compatible providers
   return enabledTools.map(t => TOOL_DEFINITIONS[t]).filter(Boolean)
@@ -1647,7 +1708,7 @@ async function callProviderChat (
   const url = base + '/chat/completions'
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer ' + provider.apiKey
+    Authorization: 'Bearer ' + provider.apiKey
   }
   // NVIDIA NIM may also require the NVIDIA-API-KEY header
   if (provider.type === 'nvidia') {
@@ -1678,7 +1739,7 @@ async function callProviderChat (
   }
 
   // Build the working copy of messages (we may append tool results during the loop)
-  const workingMessages: { role: string; content: string; tool_calls?: any; tool_call_id?: string }[] = messages.map(m => ({ role: roleMap[m.role] || m.role, content: m.content }))
+  const workingMessages: { role: string; content: string; tool_calls?: unknown; tool_call_id?: string }[] = messages.map(m => ({ role: roleMap[m.role] || m.role, content: m.content }))
 
   const toolDefs = tools && tools.length > 0 ? toolsForProvider(provider.type, tools) : undefined
 
@@ -1691,8 +1752,8 @@ async function callProviderChat (
       stream: false
     }
     if (toolDefs) {
-      body['tools'] = toolDefs
-      body['tool_choice'] = 'required'
+      body.tools = toolDefs
+      body.tool_choice = 'required'
     }
 
     try {
@@ -1747,7 +1808,7 @@ async function callProviderChat (
       return JSON.stringify(data)
     } catch (e) {
       return 'Error: provider chat request failed: ' + (e as Error).message
-  }
+    }
   }
 
   return 'Error: maximum tool calling iterations reached'
@@ -1755,7 +1816,7 @@ async function callProviderChat (
 
 // ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Syn Code toast notifications ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬
 
-ipcMain.handle('syn-code:toast:show', async (_event: any, toast: Record<string, unknown>) => {
+ipcMain.handle('syn-code:toast:show', async (_event: unknown, toast: Record<string, unknown>) => {
   try {
     mainWindow?.webContents.send('syn-code:toast:show', toast)
     return { ok: true }
@@ -1764,7 +1825,7 @@ ipcMain.handle('syn-code:toast:show', async (_event: any, toast: Record<string, 
   }
 })
 
-ipcMain.handle('syn-code:toast:dismiss', async (_event: any, tag: string) => {
+ipcMain.handle('syn-code:toast:dismiss', async (_event: unknown, tag: string) => {
   try {
     mainWindow?.webContents.send('syn-code:toast:dismiss', tag)
     return { ok: true }
@@ -1847,7 +1908,7 @@ async function executeTyp3WriteFile (filePath: string, content: string): Promise
 
 async function executeTyp3CreateFile (filePath: string, content?: string): Promise<{ ok: boolean; path?: string; error?: string }> {
   try {
-    const dir = require('path').dirname(filePath)
+    const dir = path.dirname(filePath)
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true })
     }
@@ -1858,52 +1919,52 @@ async function executeTyp3CreateFile (filePath: string, content?: string): Promi
   }
 }
 
-async function executeTool (name: string, args: Record<string, unknown>): Promise<any> {
+async function executeTool (name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
-    case 'read_file':
-      return await executeReadFile(String(args?.path || ''))
-    case 'list_directory':
-      return await executeListDirectory(String(args?.path || ''))
+  case 'read_file':
+    return await executeReadFile(String(args?.path || ''))
+  case 'list_directory':
+    return await executeListDirectory(String(args?.path || ''))
     // ── Typ3 agent tool operations ──
-    case 'typ3_read':
-      return await executeTyp3ReadFile(String(args?.path || ''))
-    case 'typ3_write':
-      return await executeTyp3WriteFile(String(args?.path || ''), String(args?.content || ''))
-    case 'typ3_create':
-      return await executeTyp3CreateFile(String(args?.path || ''), String(args?.content || ''))
-    case 'typ3_list_tabs':
-      return { ok: true, tabs: typ3Tabs, activeTabId: typ3ActiveTabId }
-    case 'typ3_switch_tab':
-      mainWindow?.webContents.send('typ3-agent:switch-tab', String(args?.tabId || ''))
-      return { ok: true, switched: String(args?.tabId || '') }
-    case 'typ3_close_tab':
-      mainWindow?.webContents.send('typ3-agent:close-tab', String(args?.tabId || ''))
-      return { ok: true, closed: String(args?.tabId || '') }
-    case 'typ3_get_active_file':
-      return { ok: true, activeTabId: typ3ActiveTabId, tabs: typ3Tabs }
-    case 'typ3_open_file':
-      mainWindow?.webContents.send('typ3-agent:open-file', String(args?.path || ''))
-      return { ok: true, opened: String(args?.path || '') }
-    default:
-      return { ok: false, error: 'Unknown tool: ' + name }
+  case 'typ3_read':
+    return await executeTyp3ReadFile(String(args?.path || ''))
+  case 'typ3_write':
+    return await executeTyp3WriteFile(String(args?.path || ''), String(args?.content || ''))
+  case 'typ3_create':
+    return await executeTyp3CreateFile(String(args?.path || ''), String(args?.content || ''))
+  case 'typ3_list_tabs':
+    return { ok: true, tabs: typ3Tabs, activeTabId: typ3ActiveTabId }
+  case 'typ3_switch_tab':
+    mainWindow?.webContents.send('typ3-agent:switch-tab', String(args?.tabId || ''))
+    return { ok: true, switched: String(args?.tabId || '') }
+  case 'typ3_close_tab':
+    mainWindow?.webContents.send('typ3-agent:close-tab', String(args?.tabId || ''))
+    return { ok: true, closed: String(args?.tabId || '') }
+  case 'typ3_get_active_file':
+    return { ok: true, activeTabId: typ3ActiveTabId, tabs: typ3Tabs }
+  case 'typ3_open_file':
+    mainWindow?.webContents.send('typ3-agent:open-file', String(args?.path || ''))
+    return { ok: true, opened: String(args?.path || '') }
+  default:
+    return { ok: false, error: 'Unknown tool: ' + name }
   }
 }
 
 // â”€â”€ Tool execution IPC handlers â”€â”€
 
-ipcMain.handle('syn-code:tool:readFile', async (_event: any, { filePath }: { filePath: string }): Promise<{ ok: boolean; content?: string; error?: string }> => {
+ipcMain.handle('syn-code:tool:readFile', async (_event: unknown, { filePath }: { filePath: string }): Promise<{ ok: boolean; content?: string; error?: string }> => {
   return await executeReadFile(filePath)
 })
 
-ipcMain.handle('syn-code:tool:listDirectory', async (_event: any, { dirPath }: { dirPath: string }): Promise<{ ok: boolean; entries?: string[]; error?: string }> => {
+ipcMain.handle('syn-code:tool:listDirectory', async (_event: unknown, { dirPath }: { dirPath: string }): Promise<{ ok: boolean; entries?: string[]; error?: string }> => {
   return await executeListDirectory(dirPath)
 })
 
-ipcMain.handle('syn-code:tool:execute', async (_event: any, { name, args }: { name: string; args: Record<string, unknown> }): Promise<any> => {
+ipcMain.handle('syn-code:tool:execute', async (_event: unknown, { name, args }: { name: string; args: Record<string, unknown> }): Promise<unknown> => {
   return await executeTool(name, args)
 })
 
-ipcMain.handle('syn-code:file:save', async (_event: any, opts: Record<string, unknown>, content: string | ArrayBuffer) => {
+ipcMain.handle('syn-code:file:save', async (_event: unknown, opts: Record<string, unknown>, content: string | ArrayBuffer) => {
   try {
     const { defaultPath } = opts as { defaultPath?: string }
     const result = await dialog.showSaveDialog(mainWindow!, {
@@ -1939,7 +2000,7 @@ ipcMain.handle('syn-code:window:focus', async () => {
 
 // ── Typ3 Native Text Editor IPC ──────────────────────────────────────
 
-ipcMain.handle('typ3:readFile', async (_event: any, filePath: string) => {
+ipcMain.handle('typ3:readFile', async (_event: unknown, filePath: string) => {
   try {
     const content = fs.readFileSync(filePath, 'utf8')
     return { ok: true, content, path: filePath }
@@ -1948,7 +2009,7 @@ ipcMain.handle('typ3:readFile', async (_event: any, filePath: string) => {
   }
 })
 
-ipcMain.handle('typ3:saveFile', async (_event: any, filePath: string, content: string) => {
+ipcMain.handle('typ3:saveFile', async (_event: unknown, filePath: string, content: string) => {
   try {
     fs.writeFileSync(filePath, content, 'utf8')
     return { ok: true, path: filePath }
@@ -1957,7 +2018,7 @@ ipcMain.handle('typ3:saveFile', async (_event: any, filePath: string, content: s
   }
 })
 
-ipcMain.handle('typ3:saveFileAs', async (_event: any, filePath: string, content: string) => {
+ipcMain.handle('typ3:saveFileAs', async (_event: unknown, filePath: string, content: string) => {
   try {
     const result = await dialog.showSaveDialog(mainWindow!, {
       defaultPath: filePath || app.getPath('documents')
@@ -1972,7 +2033,7 @@ ipcMain.handle('typ3:saveFileAs', async (_event: any, filePath: string, content:
   }
 })
 
-ipcMain.handle('typ3:openFolderDialog', async (_event: any, defaultPath?: string) => {
+ipcMain.handle('typ3:openFolderDialog', async (_event: unknown, defaultPath?: string) => {
   try {
     const result = await dialog.showOpenDialog(mainWindow!, {
       properties: ['openDirectory', 'createDirectory'],
@@ -1988,7 +2049,7 @@ ipcMain.handle('typ3:openFolderDialog', async (_event: any, defaultPath?: string
   }
 })
 
-ipcMain.handle('typ3:openFileDialog', async (_event: any, defaultPath?: string) => {
+ipcMain.handle('typ3:openFileDialog', async (_event: unknown, defaultPath?: string) => {
   try {
     const result = await dialog.showOpenDialog(mainWindow!, {
       properties: ['openFile', 'multiSelections'],
@@ -2009,25 +2070,25 @@ ipcMain.handle('typ3:openFileDialog', async (_event: any, defaultPath?: string) 
 })
 
 // IPC: Renderer syncs Typ3 tab state to main process so agent can query tabs
-ipcMain.handle('typ3:sync-tabs', async (_event: any, { tabs, activeTabId }: { tabs: any[]; activeTabId: string | null }) => {
+ipcMain.handle('typ3:sync-tabs', async (_event: unknown, { tabs, activeTabId }: { tabs: unknown[]; activeTabId: string | null }) => {
   typ3SyncTabs(tabs, activeTabId)
   return { ok: true }
 })
 
 // IPC: Agent requests Typ3 switch tab (forwarded to renderer)
-ipcMain.handle('typ3:agent:switch-tab', async (_event: any, tabId: string) => {
+ipcMain.handle('typ3:agent:switch-tab', async (_event: unknown, tabId: string) => {
   mainWindow?.webContents.send('typ3-agent:switch-tab', tabId)
   return { ok: true, tabId }
 })
 
 // IPC: Agent requests Typ3 close tab (forwarded to renderer)
-ipcMain.handle('typ3:agent:close-tab', async (_event: any, tabId: string) => {
+ipcMain.handle('typ3:agent:close-tab', async (_event: unknown, tabId: string) => {
   mainWindow?.webContents.send('typ3-agent:close-tab', tabId)
   return { ok: true, tabId }
 })
 
 // IPC: Agent requests Typ3 open file path (forwarded to renderer)
-ipcMain.handle('typ3:agent:open-file', async (_event: any, filePath: string) => {
+ipcMain.handle('typ3:agent:open-file', async (_event: unknown, filePath: string) => {
   mainWindow?.webContents.send('typ3-agent:open-file', filePath)
   return { ok: true, filePath }
 })

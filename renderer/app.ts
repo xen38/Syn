@@ -1,4 +1,4 @@
-import { mountSynCode, isMounted } from './syn-code-entry'
+import { mountSynCode } from './syn-code-entry'
 
 // Global error handlers to capture crashes
 window.onerror = (msg, url, line, col, error) => {
@@ -31,7 +31,6 @@ const setup = async () => {
   const menuPanel = document.getElementById('menuPanel') as HTMLElement | null
   const btnBrainmaxxing = document.getElementById('btnBrainmaxxing') as HTMLButtonElement | null
   const brainmaxxingPanel = document.getElementById('brainmaxxingPanel') as HTMLElement | null
-  const btnBrain = document.getElementById('btnBrain') as HTMLButtonElement | null
   const dbHealthBadge = document.getElementById('dbHealthBadge') as HTMLElement | null
   const btnRebuildIndex = document.getElementById('btnRebuildIndex') as HTMLButtonElement | null
   const sessionList = document.getElementById('sessionList') as HTMLElement | null

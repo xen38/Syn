@@ -1,16 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare module 'sql.js' {
   export interface Statement {
-    bind(params?: any[] | Record<string, any>): void
+    bind(params?: unknown[] | Record<string, any>): void
     step(): boolean
-    get(): any[]
+    get(): unknown[]
     getColumnNames(): string[]
     reset(): void
     changes: number
     lastInsertRowid: number
-    all(params?: any[] | Record<string, any>): any[]
-    get(params?: any[] | Record<string, any>): any
-    run(params?: any[] | Record<string, any>): { changes: number; lastInsertRowid: number }
+    all(params?: unknown[] | Record<string, any>): unknown[]
+    get(params?: unknown[] | Record<string, any>): unknown
+    run(params?: unknown[] | Record<string, any>): { changes: number; lastInsertRowid: number }
   }
 
   export interface Database {

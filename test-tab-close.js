@@ -1,49 +1,49 @@
-const http = require('http');
-const WebSocket = require('ws');
+import http from 'http'
+import WebSocket from 'ws'
 
-const CDP_PORT = 9222;
+const CDP_PORT = 9222
 
-function httpGet(path) {
+function httpGet (path) {
   return new Promise((resolve, reject) => {
     http.get(`http://localhost:${CDP_PORT}${path}`, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => resolve(data));
-    }).on('error', reject);
-  });
+      let data = ''
+      res.on('data', chunk => { data += chunk })
+      res.on('end', () => resolve(data))
+    }).on('error', reject)
+  })
 }
 
-async function getPageTarget() {
-  const body = await httpGet('/json');
-  const targets = JSON.parse(body);
-  const page = targets.find(t => t.type === 'page');
-  if (!page) throw new Error('No page target');
-  return page.webSocketDebuggerUrl;
+async function getPageTarget () {
+  const body = await httpGet('/json')
+  const targets = JSON.parse(body)
+  const page = targets.find(t => t.type === 'page')
+  if (!page) throw new Error('No page target')
+  return page.webSocketDebuggerUrl
 }
 
-let ws;
-let pending = new Map();
-let id = 0;
+let ws
+const pending = new Map()
+let id = 0
 
-function cdpSend(method, params = {}) {
+function cdpSend (method, params = {}) {
   return new Promise((resolve, reject) => {
-    const msgId = ++id;
-    pending.set(msgId, { resolve, reject });
-    ws.send(JSON.stringify({ id: msgId, method, params }));
+    const msgId = ++id
+    pending.set(msgId, { resolve, reject })
+    ws.send(JSON.stringify({ id: msgId, method, params }))
     setTimeout(() => {
       if (pending.has(msgId)) {
-        pending.delete(msgId);
-        reject(new Error('CDP timeout for ' + method));
+        pending.delete(msgId)
+        reject(new Error('CDP timeout for ' + method))
       }
-    }, 10000);
-  });
+    }, 10000)
+  })
 }
 
-function cdpEval(expression) {
-  return cdpSend('Runtime.evaluate', { expression, returnByValue: true }).then(r => r.result.value);
+function cdpEval (expression) {
+  return cdpSend('Runtime.evaluate', { expression, returnByValue: true }).then(r => r.result.value)
 }
 
-async function clickElement(selector) {
+async function clickElement (selector) {
   await cdpEval(`
     (() => {
       const el = document.querySelector('${selector}');
@@ -51,23 +51,23 @@ async function clickElement(selector) {
       el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'clicked';
     })()
-  `);
+  `)
 }
 
-async function wait(ms) {
-  return new Promise(r => setTimeout(r, ms));
+async function wait (ms) {
+  return new Promise(_resolve => setTimeout(_resolve, ms))
 }
 
-async function getActiveTab() {
+async function getActiveTab () {
   return cdpEval(`
     (() => {
       const el = document.querySelector('.syn-harness-brain-vault-tab.active');
       return el ? el.getAttribute('data-tab') : null;
     })()
-  `);
+  `)
 }
 
-async function closeFirstNoteTab() {
+async function closeFirstNoteTab () {
   await cdpEval(`
     (() => {
       const closeBtn = document.querySelector('.syn-harness-brain-vault-note-tab .tab-close');
@@ -75,42 +75,42 @@ async function closeFirstNoteTab() {
       closeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'closed';
     })()
-  `);
+  `)
 }
 
-async function main() {
-  let passed = 0;
-  let failed = 0;
-  function check(name, actual, expected) {
-    const ok = actual === expected;
-    console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + ' (expected=' + expected + ', actual=' + actual + ')');
-    if (ok) passed++; else failed++;
+async function main () {
+  let passed = 0
+  let failed = 0
+  function check (name, actual, expected) {
+    const ok = actual === expected
+    console.log((ok ? 'PASS' : 'FAIL') + ': ' + name + ' (expected=' + expected + ', actual=' + actual + ')')
+    if (ok) passed++; else failed++
   }
 
-  const wsUrl = await getPageTarget();
-  console.log('Connected to CDP target');
+  const wsUrl = await getPageTarget()
+  console.log('Connected to CDP target')
 
-  ws = new WebSocket(wsUrl);
+  ws = new WebSocket(wsUrl)
   await new Promise((resolve, reject) => {
-    ws.on('open', resolve);
-    ws.on('error', reject);
+    ws.on('open', resolve)
+    ws.on('error', reject)
     ws.on('message', (data) => {
-      const msg = JSON.parse(data);
+      const msg = JSON.parse(data)
       if (msg.id && pending.has(msg.id)) {
-        const { resolve, reject } = pending.get(msg.id);
-        pending.delete(msg.id);
-        if (msg.error) reject(msg.error);
-        else resolve(msg.result);
+        const { resolve, reject } = pending.get(msg.id)
+        pending.delete(msg.id)
+        if (msg.error) reject(msg.error)
+        else resolve(msg.result)
       }
-    });
-  });
+    })
+  })
 
-  await wait(3000);
+  await wait(3000)
 
   // Test 1: Open a note from vault, close it, should fall back to vault
-  console.log('\n--- Test 1: Close note from vault -> fallback to vault ---');
-  await clickElement('#bvTabVaultBtn');
-  await wait(1000);
+  console.log('\n--- Test 1: Close note from vault -> fallback to vault ---')
+  await clickElement('#bvTabVaultBtn')
+  await wait(1000)
 
   await cdpEval(`
     (() => {
@@ -119,20 +119,20 @@ async function main() {
       file.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'clicked file';
     })()
-  `);
-  await wait(1000);
+  `)
+  await wait(1000)
 
-  const activeAfterOpen = await getActiveTab();
-  console.log('  Active tab after opening note from vault:', activeAfterOpen);
+  const activeAfterOpen = await getActiveTab()
+  console.log('  Active tab after opening note from vault:', activeAfterOpen)
 
-  await closeFirstNoteTab();
-  await wait(1000);
-  check('After closing note from vault, active tab is vault', await getActiveTab(), 'vault');
+  await closeFirstNoteTab()
+  await wait(1000)
+  check('After closing note from vault, active tab is vault', await getActiveTab(), 'vault')
 
   // Test 2: Open note from brain index, close it, should fall back to index
-  console.log('\n--- Test 2: Close note from brain index -> fallback to index ---');
-  await clickElement('#bvTabIndexBtn');
-  await wait(1000);
+  console.log('\n--- Test 2: Close note from brain index -> fallback to index ---')
+  await clickElement('#bvTabIndexBtn')
+  await wait(1000)
 
   await cdpEval(`
     (() => {
@@ -141,20 +141,20 @@ async function main() {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'clicked wikilink';
     })()
-  `);
-  await wait(1000);
+  `)
+  await wait(1000)
 
-  const activeAfterIndexOpen = await getActiveTab();
-  console.log('  Active tab after opening note from index:', activeAfterIndexOpen);
+  const activeAfterIndexOpen = await getActiveTab()
+  console.log('  Active tab after opening note from index:', activeAfterIndexOpen)
 
-  await closeFirstNoteTab();
-  await wait(1000);
-  check('After closing note from index, active tab is index', await getActiveTab(), 'index');
+  await closeFirstNoteTab()
+  await wait(1000)
+  check('After closing note from index, active tab is index', await getActiveTab(), 'index')
 
   // Test 3: Open session, close it, should fall back to sessions
-  console.log('\n--- Test 3: Close session -> fallback to sessions ---');
-  await clickElement('#bvTabSessionsBtn');
-  await wait(1000);
+  console.log('\n--- Test 3: Close session -> fallback to sessions ---')
+  await clickElement('#bvTabSessionsBtn')
+  await wait(1000)
 
   await cdpEval(`
     (() => {
@@ -163,11 +163,11 @@ async function main() {
       session.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'clicked session';
     })()
-  `);
-  await wait(1000);
+  `)
+  await wait(1000)
 
-  const activeAfterSessionOpen = await getActiveTab();
-  console.log('  Active tab after opening session:', activeAfterSessionOpen);
+  const activeAfterSessionOpen = await getActiveTab()
+  console.log('  Active tab after opening session:', activeAfterSessionOpen)
 
   await cdpEval(`
     (() => {
@@ -176,14 +176,14 @@ async function main() {
       closeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'closed session';
     })()
-  `);
-  await wait(1000);
-  check('After closing session, active tab is sessions', await getActiveTab(), 'sessions');
+  `)
+  await wait(1000)
+  check('After closing session, active tab is sessions', await getActiveTab(), 'sessions')
 
   // Test 4: Close background tab -> stay on current tab
-  console.log('\n--- Test 4: Close background tab -> stay on current tab ---');
-  await clickElement('#bvTabVaultBtn');
-  await wait(1000);
+  console.log('\n--- Test 4: Close background tab -> stay on current tab ---')
+  await clickElement('#bvTabVaultBtn')
+  await wait(1000)
 
   await cdpEval(`
     (() => {
@@ -192,8 +192,8 @@ async function main() {
       files[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'clicked first file';
     })()
-  `);
-  await wait(1000);
+  `)
+  await wait(1000)
   await cdpEval(`
     (() => {
       const files = document.querySelectorAll('.syn-harness-brain-vault-file-item');
@@ -201,22 +201,22 @@ async function main() {
       files[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'clicked second file';
     })()
-  `);
-  await wait(1000);
+  `)
+  await wait(1000)
 
-  await clickElement('#bvTabVaultBtn');
-  await wait(1000);
-  check('Currently on vault tab', await getActiveTab(), 'vault');
+  await clickElement('#bvTabVaultBtn')
+  await wait(1000)
+  check('Currently on vault tab', await getActiveTab(), 'vault')
 
-  await closeFirstNoteTab();
-  await wait(1000);
-  check('After closing background note tab, still on vault', await getActiveTab(), 'vault');
+  await closeFirstNoteTab()
+  await wait(1000)
+  check('After closing background note tab, still on vault', await getActiveTab(), 'vault')
 
-  console.log('\n=== Results: ' + passed + ' passed, ' + failed + ' failed ===');
-  process.exit(failed > 0 ? 1 : 0);
+  console.log('\n=== Results: ' + passed + ' passed, ' + failed + ' failed ===')
+  process.exit(failed > 0 ? 1 : 0)
 }
 
 main().catch(e => {
-  console.error('Test failed:', e);
-  process.exit(1);
-});
+  console.error('Test failed:', e)
+  process.exit(1)
+})
