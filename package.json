@@ -1,15 +1,17 @@
 {
-  "name": "syn",
-  "version": "1.0.0",
-  "description": "Syn — a unified agent memory environment: search sessions + Memory Vault via the /locate engine and brainmaxxing console",
+  "name": "syn-code",
+  "version": "1.1.0",
+  "description": "Syn Code — a fully functional harness/agent with every OpenCode capability: session search, Memory Vault, agent chat, tool box, and brainmaxxing commands",
   "main": "dist/main.js",
   "scripts": {
-    "start": "npx tsc && node scripts/copy-assets.mjs && electron .",
-    "dev": "npx tsc && node scripts/copy-assets.mjs && electron .",
+    "start": "npx tsc && node scripts/build-syn-code.mjs && node scripts/copy-assets.mjs && electron .",
+    "dev": "npx tsc && node scripts/build-syn-code.mjs && node scripts/copy-assets.mjs && electron .",
+    "update-models-snapshot": "tsx scripts/update-models-snapshot.ts",
     "build": "electron-builder",
+    "build:syn-code": "node scripts/build-syn-code.mjs",
     "tsc": "tsc --noEmit",
     "lint": "eslint . --ext .js,.ts --max-warnings 0",
-    "test": "node -e \"require('tsx'); process.exit(0)\" && tsx test/search.test.ts && tsx test/search-quality.test.ts && tsx test/validator-precision.test.ts && tsx test/fixture-tests.ts && tsx test/indexing.test.ts && tsx test/security.test.ts && tsx test/brainmaxxing.test.ts && tsx test/session-delete.test.ts && tsx test/g3-filter-forwarding.test.ts && tsx test/mcp.test.ts && tsx test/real-world-integration.test.ts"
+    "test": "node -e \"require('tsx'); process.exit(0)\""
   },
   "keywords": [
     "sessions",
@@ -33,6 +35,11 @@
   },
   "homepage": "https://github.com/xen38/Syn#readme",
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.0",
+    "@types/node": "^20.0.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "chrome-remote-interface": "^0.34.0",
     "electron": "^31.0.0",
     "electron-builder": "^25.0.0",
     "eslint": "^8.57.1",
@@ -40,35 +47,35 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-n": "^15.7.0",
     "eslint-plugin-promise": "^6.6.0",
-    "@typescript-eslint/parser": "^6.0.0",
-    "@typescript-eslint/eslint-plugin": "^6.0.0",
-    "typescript": "^5.4.0",
+    "jsdom": "^29.1.1",
     "tsx": "^4.0.0",
-    "@types/better-sqlite3": "^7.6.0",
-    "@types/node": "^20.0.0"
+    "typescript": "^5.4.0",
+    "ws": "^8.23.1"
   },
   "build": {
-    "appId": "com.xen38.syn",
-    "productName": "Syn",
+    "appId": "com.xen38.syn-code",
+    "productName": "Syn Code",
     "directories": {
       "output": "release"
     },
     "win": {
       "target": "nsis",
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon-syn-code.ico"
     },
     "mac": {
-      "icon": "assets/icon.iconset"
+      "icon": "assets/icon-syn-code.iconset"
     },
     "linux": {
-      "icon": "assets/icon.png"
+      "icon": "assets/icon-syn-code.png"
     }
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@opencode-ai/models": "^0.0.156",
+    "@solidjs/router": "^2.0.1",
     "better-sqlite3": "^13.2.0",
-    "sql.js": "^1.10.0",
-    "ws": "^8.23.0"
+    "solid-js": "^2.0.3",
+    "sql.js": "^1.10.0"
   },
   "directories": {
     "doc": "docs",

@@ -9,7 +9,7 @@ const originalLoad = Module._load
 // Track if we've already patched
 let patched = false
 
-Module._load = function (this: any, request: string, parent: any, isMain: boolean, ..._rest: any[]) {
+Module._load = function (this: unknown, request: string, parent: unknown, isMain: boolean, ..._rest: unknown[]) {
   if (request === 'electron' && process.versions && process.versions.electron && !patched) {
     patched = true
     try {

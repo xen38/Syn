@@ -20,8 +20,9 @@ export interface SynAPI {
 
   // Sessions
   listSessions: (sourcePath: string) => Promise<unknown>
-  listAllSessions: () => Promise<unknown>
+  listAllSessions: (args?: { harness?: string }) => Promise<unknown>
   readSession: (sessionId: string) => Promise<unknown>
+  createSession: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; projectId?: string; initialMessages?: unknown[] }) => Promise<unknown>
   deleteSession: (sessionId: string) => Promise<unknown>
   searchSessions: (query: string, options: Record<string, unknown>) => Promise<unknown>
   getContext: (sessionId: string, messageIndex: number, before: number, after: number) => Promise<unknown>
@@ -43,26 +44,13 @@ export interface SynAPI {
   brainPlan: (sessionId: string) => Promise<unknown>
   brainReview: (sessionId: string) => Promise<unknown>
 
-  // Brain Vault window
-  brainVaultOpen: () => Promise<unknown>
-  brainVaultWindowMinimize: () => Promise<unknown>
-  brainVaultWindowMaximize: () => Promise<unknown>
-  brainVaultWindowClose: () => Promise<unknown>
-  brainVaultWindowSetBounds: (bounds: Record<string, unknown>) => Promise<unknown>
-  brainVaultWindowGetBounds: () => Promise<unknown>
-  brainDir: () => Promise<unknown>
-
   // Main window controls (custom title bar)
   synWindow: {
     minimize: () => Promise<unknown>
     maximize: () => Promise<unknown>
+    show: () => Promise<unknown>
     close: () => Promise<unknown>
   }
-
-  // Brain Vault window shown notification (for canvas resize)
-  onBvWindowShown: (cb: (...args: unknown[]) => void) => void
-  onBvEnterFullscreen: (cb: (...args: unknown[]) => void) => void
-  onBvLeaveFullscreen: (cb: (...args: unknown[]) => void) => void
 
   // File dialogs
   openFileDialog: () => Promise<unknown>
@@ -72,6 +60,71 @@ export interface SynAPI {
   // Database health (Gate G7)
   dbHealth: () => Promise<unknown>
   dbRebuild: (preserveCorrupt?: boolean) => Promise<unknown>
+
+  // Syn Code drafts
+  synCodeDraftGet: (key: string) => Promise<unknown>
+  synCodeDraftSet: (key: string, value: string, strict: boolean) => Promise<unknown>
+  synCodeDraftDelete: (key: string) => Promise<unknown>
+  synCodeDraftBlobPut: (data: Uint8Array) => Promise<unknown>
+  synCodeDraftBlobGet: (id: string) => Promise<unknown>
+
+  // Syn Code storage (namespaced key-value, mapped to Syn config)
+  synCodeStorageItems: (name: string) => Promise<unknown>
+  synCodeStorageUpdate: (name: string, insert: Record<string, string>, remove: string[]) => Promise<unknown>
+  synCodeStorageClear: (name: string) => Promise<unknown>
+
+  // Syn Code OpenCode DB import
+  synCodeImportOpenCodeSessions: () => Promise<unknown>
+
+  // Syn Code agent/harness service discovery
+  synCodeServiceDiscover: () => Promise<unknown>
+  synCodeEnsureService: (options: Record<string, unknown>) => Promise<unknown>
+
+  // Syn Code plugin system
+  synCodeRegisterPlugin: (manifest: Record<string, unknown>, entrypoint: string) => Promise<unknown>
+  synCodeEnablePlugin: (id: string) => Promise<unknown>
+  synCodeDisablePlugin: (id: string) => Promise<unknown>
+
+  // Syn Code agent backend server
+  synCodeServerStart: () => Promise<unknown>
+  synCodeServerStop: () => Promise<unknown>
+
+  // Syn Code HTTP API invoke
+  synCodeInvokeHttp: (route: string, payload: Record<string, unknown>) => Promise<unknown>
+
+  // Syn Code toast notifications
+  synCodeShowToast: (toast: Record<string, unknown>) => Promise<unknown>
+  synCodeDismissToast: (tag: string) => Promise<unknown>
+
+  // Syn Code file save
+  synCodeSaveFile: (opts: Record<string, unknown>, content: string | ArrayBuffer) => Promise<unknown>
+
+  // Syn Code window
+  synCodeWindowShow: () => Promise<unknown>
+  synCodeWindowFocus: () => Promise<unknown>
+
+  // Typ3 native text editor
+  typ3ReadFile: (filePath: string) => Promise<unknown>
+  typ3SaveFile: (filePath: string, content: string) => Promise<unknown>
+  typ3SaveFileAs: (filePath: string, content: string) => Promise<unknown>
+  typ3OpenFolderDialog: (defaultPath?: string) => Promise<unknown>
+  typ3OpenFileDialog: (defaultPath?: string) => Promise<unknown>
+  typ3IpcOn: (channel: string, handler: (...args: unknown[]) => void) => void
+
+  // Syn Code providers
+  synCodeProvidersGet: () => Promise<unknown>
+  synCodeProvidersSet: (providers: unknown[]) => Promise<unknown>
+  synCodeProviderSet: (provider: unknown) => Promise<unknown>
+  synCodeProviderDelete: (providerId: string) => Promise<unknown>
+
+  // Syn Code models
+  synCodeModelsFetch: (providerId: string) => Promise<unknown>
+  synCodeModelToggle: (params: { modelId: string; active: boolean }) => Promise<unknown>
+
+  // Syn Code projects
+  synCodeProjectsGet: () => Promise<unknown>
+  synCodeProjectsSet: (project: unknown) => Promise<unknown>
+  synCodeProjectDelete: (projectId: string) => Promise<unknown>
 }
 
 const synAPI: SynAPI = {
@@ -94,8 +147,9 @@ const synAPI: SynAPI = {
 
   // Sessions
   listSessions: (sourcePath) => ipcRenderer.invoke('session:list', sourcePath),
-  listAllSessions: () => ipcRenderer.invoke('session:listAll'),
+  listAllSessions: (args?: { harness?: string }) => ipcRenderer.invoke('session:listAll', args),
   readSession: (sessionId) => ipcRenderer.invoke('session:read', sessionId),
+  createSession: (params) => ipcRenderer.invoke('session:create', params),
   deleteSession: (sessionId) => ipcRenderer.invoke('session:delete', sessionId),
   searchSessions: (query, options) => ipcRenderer.invoke('session:search', query, options),
   getContext: (sessionId, messageIndex, before, after) =>
@@ -118,27 +172,15 @@ const synAPI: SynAPI = {
   brainPlan: (sessionId) => ipcRenderer.invoke('brain:plan', sessionId),
   brainReview: (sessionId) => ipcRenderer.invoke('brain:review', sessionId),
 
-  // Brain Vault window
-  brainVaultOpen: () => ipcRenderer.invoke('brainVault:open'),
-  brainVaultWindowMinimize: () => ipcRenderer.invoke('brainVaultWindow:minimize'),
-  brainVaultWindowMaximize: () => ipcRenderer.invoke('brainVaultWindow:maximize'),
-  brainVaultWindowClose: () => ipcRenderer.invoke('brainVaultWindow:close'),
-  brainVaultWindowSetBounds: (bounds) => ipcRenderer.invoke('brainVaultWindow:setBounds', bounds),
-  brainVaultWindowGetBounds: () => ipcRenderer.invoke('brainVaultWindow:getBounds'),
-  brainDir: () => ipcRenderer.invoke('brain:dir'),
-
   // Main window controls (custom title bar)
   synWindow: {
     minimize: () => ipcRenderer.invoke('SynWindow:minimize'),
     maximize: () => ipcRenderer.invoke('SynWindow:maximize'),
+    show: () => ipcRenderer.invoke('SynWindow:show'),
     close: () => ipcRenderer.invoke('SynWindow:close')
   },
 
   // Brain Vault window shown notification (for canvas resize)
-  onBvWindowShown: (cb) => ipcRenderer.on('bv:window-shown', cb),
-  onBvEnterFullscreen: (cb) => ipcRenderer.on('bv:enter-fullscreen', cb),
-  onBvLeaveFullscreen: (cb) => ipcRenderer.on('bv:leave-fullscreen', cb),
-
   // File dialogs
   openFileDialog: () => ipcRenderer.invoke('dialog:openFile'),
   openFolderDialog: () => ipcRenderer.invoke('dialog:openFolder'),
@@ -146,7 +188,76 @@ const synAPI: SynAPI = {
 
   // Database health (Gate G7)
   dbHealth: () => ipcRenderer.invoke('db:health'),
-  dbRebuild: (preserveCorrupt = true) => ipcRenderer.invoke('db:rebuild', preserveCorrupt)
+  dbRebuild: (preserveCorrupt = true) => ipcRenderer.invoke('db:rebuild', preserveCorrupt),
+
+  // Syn Code drafts
+  synCodeDraftGet: (key) => ipcRenderer.invoke('syn-code:draft:get', key),
+  synCodeDraftSet: (key, value, strict) => ipcRenderer.invoke('syn-code:draft:set', key, value, strict),
+  synCodeDraftDelete: (key) => ipcRenderer.invoke('syn-code:draft:delete', key),
+  synCodeDraftBlobPut: (data) => ipcRenderer.invoke('syn-code:draft:blob:put', data),
+  synCodeDraftBlobGet: (id) => ipcRenderer.invoke('syn-code:draft:blob:get', id),
+
+  // Syn Code storage (namespaced key-value, mapped to Syn config)
+  synCodeStorageItems: (name) => ipcRenderer.invoke('syn-code:storage:items', name),
+  synCodeStorageUpdate: (name, insert, remove) => ipcRenderer.invoke('syn-code:storage:update', name, insert, remove),
+  synCodeStorageClear: (name) => ipcRenderer.invoke('syn-code:storage:clear', name),
+
+  // Syn Code OpenCode DB import
+  synCodeImportOpenCodeSessions: () => ipcRenderer.invoke('syn-code:import-opencode-sessions'),
+
+  // Syn Code agent/harness service discovery
+  synCodeServiceDiscover: () => ipcRenderer.invoke('syn-code:service-discover'),
+  synCodeEnsureService: (options) => ipcRenderer.invoke('syn-code:ensure-service', options),
+
+  // Syn Code plugin system
+  synCodeRegisterPlugin: (manifest, entrypoint) => ipcRenderer.invoke('syn-code:register-plugin', manifest, entrypoint),
+  synCodeEnablePlugin: (id) => ipcRenderer.invoke('syn-code:enable-plugin', id),
+  synCodeDisablePlugin: (id) => ipcRenderer.invoke('syn-code:disable-plugin', id),
+
+  // Syn Code agent backend server
+  synCodeServerStart: () => ipcRenderer.invoke('syn-code:server-start'),
+  synCodeServerStop: () => ipcRenderer.invoke('syn-code:server-stop'),
+
+  // Syn Code HTTP API invoke
+  synCodeInvokeHttp: (route, payload) => ipcRenderer.invoke('syn-code:http-invoke', route, payload),
+
+  // Syn Code toast notifications
+  synCodeShowToast: (toast) => ipcRenderer.invoke('syn-code:toast:show', toast),
+  synCodeDismissToast: (tag) => ipcRenderer.invoke('syn-code:toast:dismiss', tag),
+
+  // Syn Code file save
+  synCodeSaveFile: (opts, content) => ipcRenderer.invoke('syn-code:file:save', opts, content),
+
+  // Syn Code window
+  synCodeWindowShow: () => ipcRenderer.invoke('syn-code:window:show'),
+  synCodeWindowFocus: () => ipcRenderer.invoke('syn-code:window:focus'),
+
+  // Typ3 native text editor
+  typ3ReadFile: (filePath) => ipcRenderer.invoke('typ3:readFile', filePath),
+  typ3SaveFile: (filePath, content) => ipcRenderer.invoke('typ3:saveFile', filePath, content),
+  typ3SaveFileAs: (filePath, content) => ipcRenderer.invoke('typ3:saveFileAs', filePath, content),
+  typ3OpenFolderDialog: (defaultPath) => ipcRenderer.invoke('typ3:openFolderDialog', defaultPath),
+  typ3OpenFileDialog: (defaultPath) => ipcRenderer.invoke('typ3:openFileDialog', defaultPath),
+
+  // Typ3 agent tool IPC listeners (main → renderer)
+  typ3IpcOn: (channel: string, handler: (...args: unknown[]) => void) => {
+    ipcRenderer.on(channel, (_, ...args) => handler(...args))
+  },
+
+  // Syn Code providers
+  synCodeProvidersGet: () => ipcRenderer.invoke('syn-code:providers:get'),
+  synCodeProvidersSet: (providers) => ipcRenderer.invoke('syn-code:providers:set', providers),
+  synCodeProviderSet: (provider) => ipcRenderer.invoke('syn-code:provider:set', provider),
+  synCodeProviderDelete: (providerId) => ipcRenderer.invoke('syn-code:provider:delete', providerId),
+
+  // Syn Code models
+  synCodeModelsFetch: (providerId) => ipcRenderer.invoke('syn-code:models:fetch', providerId),
+  synCodeModelToggle: (params) => ipcRenderer.invoke('syn-code:model:toggle', params),
+
+  // Syn Code projects
+  synCodeProjectsGet: () => ipcRenderer.invoke('syn-code:projects:get'),
+  synCodeProjectsSet: (project) => ipcRenderer.invoke('syn-code:projects:set', project),
+  synCodeProjectDelete: (projectId) => ipcRenderer.invoke('syn-code:project:delete', projectId)
 }
 
 // Expose as synAPI, with locateAPI alias for backward compatibility.
@@ -159,4 +270,72 @@ try {
   // Fallback: attempt direct assignment (works only without contextIsolation)
   ;(window as unknown as Record<string, unknown>).synAPI = synAPI
   ;(window as unknown as Record<string, unknown>).locateAPI = synAPI
+}
+
+// Expose window.electron bridge for syn-code-app.ts (SolidJS harness UI).
+// Maps ElectronBridge interface methods to synAPI IPC calls so sessions,
+// chat, config, toasts, and window controls all work.
+const electronBridge: Record<string, unknown> = {
+  windowID: 'main',
+  bootstrap: undefined,
+  storageSnapshot: async (): Promise<{ config: unknown; sessions: unknown[] }> => {
+    // Filter to syn-code harness sessions only at the DB level so Syn Brain
+    // indexed sessions never leak into the Syn Code UI session list.
+    const sessions = await synAPI.listAllSessions({ harness: 'syn-code' })
+    const config = await synAPI.getConfig()
+    return { config, sessions: Array.isArray(sessions) ? sessions : [] }
+  },
+  getPathForFile: async (_file: File): Promise<string> => '',
+  showWindow: async () => synAPI.synWindow.show(),
+  minimizeWindow: async () => synAPI.synWindow.minimize(),
+  maximizeWindow: async () => synAPI.synWindow.maximize(),
+  closeWindow: async () => synAPI.synWindow.close(),
+  openExternal: async (_url: string): Promise<unknown> => undefined,
+  listAllSessions: async () => synAPI.listAllSessions(),
+  readSession: synAPI.readSession,
+  createSession: synAPI.createSession,
+  deleteSession: synAPI.deleteSession,
+  synCodeInvokeHttp: synAPI.synCodeInvokeHttp,
+  synCodeShowToast: synAPI.synCodeShowToast,
+  synCodeDismissToast: synAPI.synCodeDismissToast,
+  synCodeSaveFile: synAPI.synCodeSaveFile,
+  synCodeWindowShow: synAPI.synCodeWindowShow,
+  synCodeWindowFocus: synAPI.synCodeWindowFocus,
+
+  // Brain Vault APIs
+  brainList: synAPI.brainList,
+  brainRead: synAPI.brainRead,
+
+  // Syn Code providers
+  synCodeProvidersGet: synAPI.synCodeProvidersGet,
+  synCodeProvidersSet: synAPI.synCodeProvidersSet,
+  synCodeProviderSet: synAPI.synCodeProviderSet,
+  synCodeProviderDelete: synAPI.synCodeProviderDelete,
+
+  // Syn Code models
+  synCodeModelsFetch: synAPI.synCodeModelsFetch,
+  synCodeModelToggle: synAPI.synCodeModelToggle,
+
+  // Syn Code projects
+  synCodeProjectsGet: synAPI.synCodeProjectsGet,
+  synCodeProjectsSet: synAPI.synCodeProjectsSet,
+  synCodeProjectDelete: synAPI.synCodeProjectDelete,
+
+  // File dialogs
+  openFolderDialog: synAPI.openFolderDialog,
+
+  // Typ3 native text editor
+  typ3ReadFile: synAPI.typ3ReadFile,
+  typ3SaveFile: synAPI.typ3SaveFile,
+  typ3SaveFileAs: synAPI.typ3SaveFileAs,
+  typ3OpenFolderDialog: synAPI.typ3OpenFolderDialog,
+  typ3OpenFileDialog: synAPI.typ3OpenFileDialog
+}
+
+try {
+  contextBridge.exposeInMainWorld('electron', electronBridge)
+  console.log('[preload] electron bridge exposed via contextBridge')
+} catch (e) {
+  console.error('[preload] Failed to expose electron bridge via contextBridge:', e)
+  ;(window as unknown as Record<string, unknown>).electron = electronBridge
 }

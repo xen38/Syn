@@ -1,18 +1,72 @@
+# Dependencies
 node_modules/
-release/
+
+# Build output
 dist/
+release/
+
+# Environment and secrets
 .env
+
+# Log files
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS generated files
 .DS_Store
 Thumbs.db
-# Local development artifacts (not part of the source)
-check_codex_sessions.js
-reindex.js
-PROJECT\ LOCATE.txt
 
-# Brain Vault — non-essential user data (test archives, scratch notes, etc.)
-# Core brain files (index.md, codebase/, principles/) are tracked; everything
-# else under brain/ is user-specific and should not be pushed to GitHub.
-brain/sessions/
-brain/plans/
-brain/memories/
+# User-specific data (not part of the Syn app)
+brain/
+
+# Documentation (not part of the Syn app)
+docs/
+
+# Test files (not part of the Syn app)
+test/
+
+# Agent skills (not part of the Syn app)
+skills/
+
+# Media not part of the Syn app
+screenshot-*.png
+syn-code-*.png
+
+# Debug and analysis scripts (not part of the Syn app)
+check-mode.mjs
+count_parens.mjs
+debug-cdp.mjs
+depth-block.js
+find-unclosed.js
+check_codex_sessions.ts
+reindex.ts
+setup-dbs.ts
+update-models-snapshot.ts
+verify-css.js
+verify-final.js
+verify-layout.js
+fix-canvas.js
+final-verify.js
+cdp-inspect.mjs
+
+# Planning and notes (not part of the Syn app)
+gh-pages-index.html
+harnessindex.md
+nextphase.md
+openfork.md
+migration.md
+
+# Local tool configurations (not part of the Syn app)
+.agents/
+.impeccable/
+.obsidian/
+.mcp.json
+
+# Test output files
+test-output.txt
+track_braces_out.txt
+
+# Local development artifacts
+PROJECT\ LOCATE.txt

@@ -1,0 +1,41 @@
+﻿export default {
+  label: "SSH",
+  placeholder: "ssh user@example.com",
+  add: "LisÃ¤Ã¤ SSH-palvelin",
+  "server.menu.label": "SSH palvelin",
+  target: "IsÃ¤ntÃ¤ tai SSH-komento",
+  connect: "YhdistÃ¤",
+  connectTo: "YhdistÃ¤ {{host}}:Ã¤Ã¤n",
+  authenticate: "SSH-todennus",
+  "session.disconnected": "SSH-yhteys ei ole kÃ¤ytÃ¶ssÃ¤",
+  "session.connecting": "YhdistetÃ¤Ã¤n SSH-palvelimeen",
+  "session.reconnectDescription":
+    "YhdistÃ¤ uudelleen nÃ¤hdÃ¤ksesi tÃ¤mÃ¤n istunnon ja jatkaaksesi tyÃ¶skentelyÃ¤. EtÃ¤istuntosi sÃ¤ilytetÃ¤Ã¤n.",
+  "session.reconnect": "YhdistÃ¤ uudelleen",
+  trust: "Luota ja yhdistÃ¤",
+  continue: "Jatka",
+  update: "PÃ¤ivitÃ¤ ja yhdistÃ¤ uudelleen",
+  project: "Avoin projekti {{host}}:llÃ¤",
+  "stage.incompatible": "PalvelinpÃ¤ivitys vaaditaan",
+  "error.input": "Anna isÃ¤ntÃ¤- tai SSH-yhteyskomento. EtÃ¤komennot ja ei-tuetut SSH-vaihtoehdot eivÃ¤t ole sallittuja.",
+  "error.connection": "SSH-yhteyttÃ¤ ei voitu muodostaa. Tarkista verkkosi ja SSH-kokoonpanosi.",
+  "error.platform":
+    "TÃ¤tÃ¤ etÃ¤ympÃ¤ristÃ¶Ã¤ ei tueta. Automaattinen asetus vaatii tÃ¤llÃ¤ hetkellÃ¤ Linux:n tai macOS:n mallissa x64 tai arm64.",
+  "error.version": "EtÃ¤palvelun on vastattava tÃ¤tÃ¤ tyÃ¶pÃ¶ytÃ¤versiota ennen yhteyden muodostamista.",
+  "error.install": "EtÃ¤palvelinta ei voitu asentaa. Tarkista liitettÃ¤vyys, levytila â€‹â€‹ja ettÃ¤ tarra on asennettu.",
+  "error.unpublished":
+    "TÃ¤llÃ¤ tyÃ¶pÃ¶ytÃ¤versiolla ei ole julkaistua etÃ¤palvelinta. Kehityskoonnuksia varten asenna ja kÃ¤ynnistÃ¤ V2 isÃ¤nnÃ¤ssÃ¤ ja yritÃ¤ sitten uudelleen.",
+  "error.service": "SSH yhdistetty, mutta Syn Code-palvelin ei tullut valmiiksi.",
+  "error.host-key":
+    "IsÃ¤nnÃ¤n henkilÃ¶llisyyttÃ¤ ei voitu vahvistaa. Tarkista sen sormenjÃ¤lki ennen kuin pÃ¤ivitÃ¤t tunnettuja SSH-isÃ¤ntiÃ¤si.",
+  "error.ssh-missing": "OpenSSH ei lÃ¶ytynyt. Asenna OpenSSH-asiakas ja varmista, ettÃ¤ ssh on saatavilla PATH:ssÃ¤.",
+  "action.authenticate": "Todentaa",
+  "stage.connecting": "YhdistetÃ¤Ã¤n SSH:n kauttaâ€¦",
+  "stage.authentication": "Todennus vaaditaan",
+  "form.name": "Palvelimen nimi (valinnainen)",
+  "form.namePlaceholder": "Localhost",
+  "form.add": "LisÃ¤Ã¤ palvelin",
+  "menu.delete": "Poista",
+  "error.unavailable": "SSH ei ole kÃ¤ytettÃ¤vissÃ¤",
+}
+

@@ -11,7 +11,7 @@ Module._load = function (this: NodeModule, request: string, _parent: NodeModule 
       // The built-in electron modules are exposed through process._linkedBinding
       // or through the internal module system
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const common = (process as any)._linkedBinding('electron_common')
+      const common = (process as unknown)._linkedBinding('electron_common')
       if (common && common.electron) {
         return common.electron
       }
@@ -20,7 +20,7 @@ Module._load = function (this: NodeModule, request: string, _parent: NodeModule 
     try {
       // Try the internal binding
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const binding = (process as any)._linkedBinding('electron')
+      const binding = (process as unknown)._linkedBinding('electron')
       if (binding) {
         return binding
       }

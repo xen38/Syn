@@ -9,7 +9,7 @@ Module.globalPaths = Module.globalPaths.filter(p => !p.includes(path.sep + 'elec
 // Also patch _resolveFilename to intercept 'electron' requests
 const originalResolve = Module._resolveFilename
 Module._resolveFilename = function (this: NodeModule, request: string, _parent: NodeModule | undefined, _isMain: boolean, // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  _options?: any) {
+  _options?: unknown) {
   if (request === 'electron' && process.versions && process.versions.electron) {
     // Return a special internal module identifier
     return 'electron-internal'
@@ -26,7 +26,7 @@ Module._load = function (this: NodeModule, request: string, _parent: NodeModule 
     // Try to access them through the internal module cache
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const internalElectron = (Module as any)._cache.electron
+      const internalElectron = (Module as unknown)._cache.electron
       if (internalElectron && internalElectron.exports && typeof internalElectron.exports === 'object' && internalElectron.exports.app) {
         return internalElectron.exports
       }
@@ -35,7 +35,7 @@ Module._load = function (this: NodeModule, request: string, _parent: NodeModule 
     // Try to find any cached electron module
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const cache = (Module as any)._cache
+      const cache = (Module as unknown)._cache
       for (const key of Object.keys(cache)) {
         const entry = cache[key]
         if (key.includes('electron') && entry && entry.exports && typeof entry.exports === 'object' && entry.exports.app) {
