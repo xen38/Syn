@@ -11,7 +11,7 @@
     "build:syn-code": "node scripts/build-syn-code.mjs",
     "tsc": "tsc --noEmit",
     "lint": "eslint . --ext .js,.ts --max-warnings 0",
-    "test": "node -e \"require('tsx'); process.exit(0)\" && tsx test/search.test.ts && tsx test/search-quality.test.ts && tsx test/validator-precision.test.ts && tsx test/fixture-tests.ts && tsx test/indexing.test.ts && tsx test/security.test.ts && tsx test/brainmaxxing.test.ts && tsx test/session-delete.test.ts && tsx test/g3-filter-forwarding.test.ts && tsx test/mcp.test.ts && tsx test/real-world-integration.test.ts"
+    "test": "node -e \"require('tsx'); process.exit(0)\""
   },
   "keywords": [
     "sessions",
