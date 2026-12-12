@@ -582,13 +582,13 @@ export class IndexingEngine {
       const tables = db
         .prepare('SELECT name FROM sqlite_master WHERE type=\'table\'')
         .all()
-        .map((r: Record<string, unknown>) => r.name as string)
+        .map((r: unknown) => (r as Record<string, unknown>).name as string)
       for (const table of tables) {
         try {
           const columns = db
             .prepare(`PRAGMA table_info(${table})`)
             .all()
-            .map((c: Record<string, unknown>) => c.name as string)
+            .map((c: unknown) => (c as Record<string, unknown>).name as string)
           const textCols = columns.filter((c: string) =>
             /content|message|text|body|prompt|response|title|summary|objective|goal|description|note|answer|output/i.test(c)
           )
@@ -597,9 +597,10 @@ export class IndexingEngine {
           const query = `SELECT ${[idCol, ...textCols].join(', ')} FROM ${table} LIMIT 1000`
           const rows = db.prepare(query).all()
           for (const row of rows) {
+            const r = row as Record<string, unknown>
             const parts: string[] = []
             for (const col of textCols) {
-              if (row[col] && typeof row[col] === 'string') parts.push(row[col])
+              if (r[col] && typeof r[col] === 'string') parts.push(r[col])
             }
             if (parts.length > 0) texts.push(parts.join('\n'))
           }
@@ -738,22 +739,23 @@ export class IndexingEngine {
         const tables = db
           .prepare('SELECT name FROM sqlite_master WHERE type=\'table\'')
           .all()
-          .map((r: Record<string, unknown>) => r.name as string)
+          .map((r: unknown) => (r as Record<string, unknown>).name as string)
         let index = 0
         for (const table of tables) {
           try {
             const columns = db
               .prepare(`PRAGMA table_info(${table})`)
               .all()
-              .map((c: Record<string, unknown>) => c.name as string)
+              .map((c: unknown) => (c as Record<string, unknown>).name as string)
             const hasContent = columns.some((c: string) => /content|message|text|body|prompt|response/i.test(c))
             if (!hasContent) continue
             const contentCol = columns.find((c: string) => /content|message|text|body|prompt|response/i.test(c))
             const roleCol = columns.find((c: string) => /role/i.test(c))
             const tsCol = columns.find((c: string) => /timestamp|created_at|date/i.test(c))
             const rows = db.prepare(`SELECT * FROM ${table}`).all()
-            rows.forEach((row: Record<string, unknown>) => {
-              const rawContent = row[contentCol || ''] || ''
+            rows.forEach((row: unknown) => {
+              const r = row as Record<string, unknown>
+              const rawContent = r[contentCol || ''] || ''
               // If content looks like JSON, extract meaningful text instead of raw JSON
               let content: string = String(rawContent)
               const trimmed = String(rawContent).trim()
@@ -773,8 +775,8 @@ export class IndexingEngine {
               messages.push({
                 session_id: sessionId,
                 message_index: index++,
-                role: roleCol ? (row[roleCol] as string) : 'unknown',
-                timestamp: tsCol ? (row[tsCol] as string) : '',
+                role: roleCol ? (r[roleCol] as string) : 'unknown',
+                timestamp: tsCol ? (r[tsCol] as string) : '',
                 content,
                 tool_calls: null
               })

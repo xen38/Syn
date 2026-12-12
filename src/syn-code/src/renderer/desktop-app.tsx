@@ -45,10 +45,38 @@ import {
   type StartupEvent,
 } from "./startup/machine"
 import { LoadingSplash } from "./startup/splash"
+import { CmdPortAscii } from "./cmdport-ascii"
 import { getLastActiveUrl } from "./window/route-storage"
 import { DesktopMemoryRouter } from "./window/router"
 
 const offline = { url: "http://127.0.0.1:0" }
+
+// Per-theme caption button colours for the Windows custom window bar.
+// Each entry maps a theme id to the symbolColor (caption button glyph) and
+// color (titlebar overlay background) used by titleBarOverlay.
+function titlebarOverlayColors(themeId: string, mode: "light" | "dark") {
+  const base = mode === "dark" ? "#FFFFFF" : "#000000"
+  switch (themeId) {
+    case "gasoline":
+      return { symbolColor: "#06B6D4", color: "#06080D" }
+    case "cmdport":
+      return { symbolColor: "#00FF41", color: "#020402" }
+    case "cyberdeck":
+      return { symbolColor: "#FCEE09", color: "#09090E" }
+    case "pearpad":
+      return { symbolColor: "#0A84FF", color: "#F2F2F7" }
+    case "anon-2":
+      return { symbolColor: "#D946EF", color: "#07070A" }
+    case "ai":
+      return { symbolColor: "#3B82F6", color: "#05050A" }
+    case "1984":
+      return { symbolColor: "#C81E1E", color: "#D8CEB5" }
+    case "sakura":
+      return { symbolColor: "#F43F5E", color: "#FFF4F7" }
+    default:
+      return { symbolColor: base, color: undefined }
+  }
+}
 
 const MigrationStatus = lazy(() => import("./migration-status").then((module) => ({ default: module.MigrationStatus })))
 
@@ -144,11 +172,14 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
         locale={selectStartupLocale(startup.state())}
         onNativeTranslations={(bundle) => void props.api.setNativeTranslations(bundle).catch(() => undefined)}
         onThemeApplied={(mode, scheme) => {
-          void props.api.setTitlebar({ mode, scheme })
+          const themeId = theme.themeId()
+          const { symbolColor, color } = titlebarOverlayColors(themeId, mode)
+          void props.api.setTitlebar({ mode, scheme, symbolColor, color })
           startup.dispatch({ type: "theme.applied" })
         }}
       >
         <DesktopShell />
+        <CmdPortAscii />
         <Show when={selectOverlayMounted(startup.state())}>
           <div
             data-component="startup-overlay"

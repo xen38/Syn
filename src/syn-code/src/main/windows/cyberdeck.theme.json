@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Cyberdeck",
+  "id": "cyberdeck",
+  "light": {
+    "palette": {
+      "neutral": "#FCEE09",
+      "ink": "#000000",
+      "primary": "#00F0FF",
+      "success": "#00F0FF",
+      "warning": "#00F0FF",
+      "error": "#FF003C",
+      "info": "#00F0FF",
+      "accent": "#FF003C",
+      "interactive": "#00F0FF"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#09090E",
+      "ink": "#FCEE09",
+      "primary": "#9370DB",
+      "success": "#FF00FF",
+      "warning": "#FCEE09",
+      "error": "#FF003C",
+      "info": "#9370DB",
+      "accent": "#FF00FF",
+      "interactive": "#9370DB"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "ANØN Hacker 2",
+  "id": "anon-2",
+  "light": {
+    "palette": {
+      "neutral": "#07070A",
+      "ink": "#F3F4FF",
+      "primary": "#D946EF",
+      "success": "#5B21B6",
+      "warning": "#FACC15",
+      "error": "#EF4444",
+      "info": "#D946EF",
+      "accent": "#5B21B6",
+      "interactive": "#D946EF"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#07070A",
+      "ink": "#F3F4FF",
+      "primary": "#D946EF",
+      "success": "#5B21B6",
+      "warning": "#FACC15",
+      "error": "#EF4444",
+      "info": "#D946EF",
+      "accent": "#5B21B6",
+      "interactive": "#D946EF"
+    }
+  }
+}

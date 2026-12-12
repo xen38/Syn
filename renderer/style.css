@@ -38,6 +38,168 @@ body.theme-lumina {
   color: #0F172A;
 }
 
+/* ── Theme overlay container (full-viewport, never blocks UI) ── */
+#syn-theme-overlay {
+  position: fixed !important;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none !important;
+  z-index: 9999;
+  overflow: hidden;
+}
+
+/* ── Text contrast rule ── */
+.theme-dark-root, body.scheme-dark { color: #FFFFFF !important; }
+.theme-light-root, body.scheme-light { color: #0F172A !important; }
+
+/* ── Gasoline Gateway: click ripples ── */
+/* ── Gasoline Gateway: liquid ripple rings ── */
+.theme-gasoline .gasoline-ripple {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.45) 0%, rgba(217, 70, 239, 0.45) 70%, transparent 100%);
+  box-shadow: 0 0 30px 12px rgba(6, 182, 212, 0.55), 0 0 30px 12px rgba(217, 70, 239, 0.55);
+  animation: liquidRipple 3.2s cubic-bezier(0.25, 0, 0.35, 1) forwards;
+}
+@keyframes liquidRipple {
+  0% { transform: scale(0); opacity: 0.85; box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.85), 0 0 0 0 rgba(217, 70, 239, 0.85); }
+  45% { opacity: 0.55; }
+  100% { transform: scale(36); opacity: 0; box-shadow: 0 0 88px 44px rgba(6, 182, 212, 0.50), 0 0 88px 44px rgba(217, 70, 239, 0.50); }
+}
+
+/* ── Gasoline Gateway: center click splash dot ── */
+.theme-gasoline .gasoline-splash {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  animation: gasolineSplash 750ms cubic-bezier(0.2, 0, 0.2, 1) forwards;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(circle, #06B6D4 0%, rgba(6, 182, 212, 0) 80%);
+  box-shadow: 0 0 20px 8px rgba(217, 70, 239, 0.55);
+}
+@keyframes gasolineSplash {
+  0% { transform: translate(-50%, -50%) scale(0); opacity: 0.72; }
+  100% { transform: translate(-50%, -50%) scale(5); opacity: 0; }
+}
+
+/* ── Gasoline Gateway: liquid button tactile feedback ── */
+.theme-gasoline .liquid-btn:active {
+  transform: scale(0.90);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  box-shadow: 0 0 30px 14px rgba(6, 182, 212, 0.90), 0 0 30px 14px rgba(217, 70, 239, 0.90);
+}
+
+/* ── Gasoline Gateway: oil-slick surface shimmer ── */
+.theme-gasoline .oil-slick-surface {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse at var(--mx, 50%) var(--my, 50%), rgba(6, 182, 212, 0.22) 0%, transparent 76%),
+    radial-gradient(ellipse at calc(var(--mx, 50%) + 35%) calc(var(--my, 50%) + 35%), rgba(217, 70, 239, 0.19) 0%, transparent 72%),
+    radial-gradient(ellipse at calc(var(--mx, 50%) - 40%) calc(var(--my, 50%) + 28%), rgba(34, 197, 94, 0.15) 0%, transparent 68%);
+  filter: blur(3px);
+  background-size: 200% 200%;
+  animation: oilShimmer 12s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
+  mix-blend-mode: screen;
+}
+@keyframes oilShimmer {
+  0% { background-position: 0% 0%; }
+  25% { background-position: 100% 50%; }
+  50% { background-position: 50% 100%; }
+  75% { background-position: 0% 50%; }
+  100% { background-position: 0% 0%; }
+}
+
+/* ── _cmd Port: CRT scanlines ── */
+.cmdport-crt-scanlines {
+  position: fixed !important;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none !important;
+  z-index: 9999;
+  background:
+    linear-gradient(rgba(0, 255, 0, 0.05) 0%, rgba(0, 255, 0, 0.05) 50%, transparent 50%, transparent 100%);
+  background-size: 100% 4px;
+  opacity: 0.05;
+  animation: cmdportScanline 6s linear infinite;
+}
+.cmdport-scanline {
+  position: fixed !important;
+  top: 0; left: 0; width: 100vw; height: 1px;
+  background: rgba(0, 255, 0, 0.2);
+  box-shadow: 0 0 10px rgba(0, 255, 0, 0.6);
+  opacity: 0.2;
+  pointer-events: none !important;
+  z-index: 9999;
+  animation: cmdportScanLineMove 6s linear infinite;
+}
+@keyframes cmdportScanline {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 4px; }
+}
+@keyframes cmdportScanLineMove {
+  0% { top: 0; }
+  100% { top: 100vh; }
+}
+
+/* ── Cyberdeck: remove green outline box ── */
+.cyber-panel, .cyber-ice-panel, .cyber-box,
+.theme-cyberdeck .syn-window-header {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* ── 1984 Telescreen: Big Brother eye + red top line ── */
+.big-brother-watching {
+  position: fixed;
+  top: 12px; right: 12px;
+  width: 26.5px; height: 26.5px;
+  background: #000;
+  border: 2px solid #C00;
+  border-radius: 50%;
+  z-index: 9999;
+  pointer-events: none;
+  animation: bbEyeBlink 10s infinite;
+}
+.big-brother-watching::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  background: #C00;
+  border-radius: 50%;
+  animation: bbPupil 10s infinite;
+}
+.propaganda-bar {
+  position: fixed;
+  top: 0; left: 0; width: 100vw; height: 4px;
+  background: #C00;
+  z-index: 9999;
+  pointer-events: none;
+  animation: bbRedLine 10s alternate infinite;
+}
+@keyframes bbEyeBlink {
+  0%, 48%, 52%, 100% { height: 26.5px; }
+  50% { height: 2px; }
+}
+@keyframes bbPupil {
+  0%, 48%, 52%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0; transform: scale(0.2); }
+}
+@keyframes bbRedLine {
+  from { opacity: 0.6; transform: scaleX(1); }
+  to { opacity: 1; transform: scaleX(1.02); }
+}
+
 /* ── Window header (frameless title bar) ── */
 .syn-window-header {
   height: 36px;
@@ -114,6 +276,314 @@ body.theme-lumina {
 .syn-harness-root.theme-lumina .syn-window-btn { color: #64748B; }
 .syn-harness-root.theme-lumina .syn-window-btn:hover { background: #F8F9FB; color: #0F172A; }
 .syn-harness-root.theme-lumina .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Obsidian Telemetry light mode window bar ── */
+.scheme-light.theme-obsidian .syn-window-header {
+  background: #E2E8F0;
+  border-bottom-color: #94A3B8;
+}
+.scheme-light.theme-obsidian .syn-window-btn { color: #0F172A; }
+.scheme-light.theme-obsidian .syn-window-btn:hover { background: #CBD5E1; color: #0F172A; }
+.scheme-light.theme-obsidian .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Aether Cockpit light mode window bar ── */
+.scheme-light.theme-aether .syn-window-header {
+  background: #FFB74D;
+  border-bottom-color: #FFB74D;
+}
+.scheme-light.theme-aether .syn-window-btn { color: #000000; }
+.scheme-light.theme-aether .syn-window-btn:hover { background: #FFB74D; color: #000000; }
+.scheme-light.theme-aether .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Lumina Studio light mode window bar ── */
+.scheme-light.theme-lumina .syn-window-header {
+  background: #FFFFFF;
+  border-bottom-color: #E4E7EC;
+}
+.scheme-light.theme-lumina .syn-window-btn { color: #0F172A; }
+.scheme-light.theme-lumina .syn-window-btn:hover { background: #F8F9FB; color: #0F172A; }
+.scheme-light.theme-lumina .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Gasoline Gateway window bar ── */
+.syn-harness-root.theme-gasoline .syn-window-header {
+  background: linear-gradient(90deg, #0F172A, #1E293B);
+  border-bottom-color: #334155;
+}
+.syn-harness-root.theme-gasoline .syn-window-btn { color: #22D3EE; }
+.syn-harness-root.theme-gasoline .syn-window-btn:hover { background: #1E293B; color: #818CF8; }
+.syn-harness-root.theme-gasoline .syn-btn-close:hover { background: #EF4444; color: #FFFFFF; }
+.scheme-light.theme-gasoline .syn-window-header {
+  background: linear-gradient(90deg, #E2E8F0, #CBD5E1);
+  border-bottom-color: #94A3B8;
+}
+.scheme-light.theme-gasoline .syn-window-btn { color: #0F766E; }
+.scheme-light.theme-gasoline .syn-window-btn:hover { background: #CBD5E1; color: #115E59; }
+.scheme-light.theme-gasoline .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Cyberdeck light mode window bar ── */
+.scheme-light.theme-cyberdeck .syn-window-header {
+  background: #FCEE09;
+  border-bottom-color: #00F0FF;
+}
+.scheme-light.theme-cyberdeck .syn-window-btn { color: #000000; }
+.scheme-light.theme-cyberdeck .syn-window-btn:hover { background: #B2EBF2; color: #000000; }
+.scheme-light.theme-cyberdeck .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── _cmd Port window bar ── */
+.syn-harness-root.theme-cmdport .syn-window-header {
+  background: #0A0A0F;
+  border-bottom-color: #1A1A24;
+}
+.syn-harness-root.theme-cmdport .syn-window-btn { color: #00FF00; }
+.syn-harness-root.theme-cmdport .syn-window-btn:hover { background: #1A1A24; color: #00FF00; }
+.syn-harness-root.theme-cmdport .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+.scheme-light.theme-cmdport .syn-window-header {
+  background: #22C55E;
+  border-bottom-color: #16A34A;
+}
+.scheme-light.theme-cmdport .syn-window-btn { color: #000000; }
+.scheme-light.theme-cmdport .syn-window-btn:hover { background: #16A34A; color: #000000; }
+.scheme-light.theme-cmdport .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Pearpad Glass window bar ── */
+.syn-harness-root.theme-pearpad .syn-window-header {
+  background: #0D1117;
+  border-bottom-color: #1F2328;
+}
+.syn-harness-root.theme-pearpad .syn-window-btn { color: #1D4ED8; }
+.syn-harness-root.theme-pearpad .syn-window-btn:hover { background: #161B22; color: #3B82F6; }
+.syn-harness-root.theme-pearpad .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+.scheme-light.theme-pearpad .syn-window-header {
+  background: #F5F5F7;
+  border-bottom-color: #D1D5DB;
+}
+.scheme-light.theme-pearpad .syn-window-btn { color: #1D4ED8; }
+.scheme-light.theme-pearpad .syn-window-btn:hover { background: #E5E7EB; color: #2563EB; }
+.scheme-light.theme-pearpad .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── ANØN Hacker window bar ── */
+.syn-harness-root.theme-anon .syn-window-header {
+  background: #0A0A0A;
+  border-bottom-color: #1A1A1A;
+}
+.syn-harness-root.theme-anon .syn-window-btn { color: #FF69B4; }
+.syn-harness-root.theme-anon .syn-window-btn:hover { background: #1A1A1A; color: #FF69B4; }
+.syn-harness-root.theme-anon .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+.scheme-light.theme-anon .syn-window-header {
+  background: #F8F5F0;
+  border-bottom-color: #E5DFD8;
+}
+.scheme-light.theme-anon .syn-window-btn { color: #1E3A8A; }
+.scheme-light.theme-anon .syn-window-btn:hover { background: #EFEDEB; color: #1E3A8A; }
+.scheme-light.theme-anon .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── ANØN Hacker 2 window bar ── */
+.syn-harness-root.theme-anon-2 .syn-window-header {
+  background: #0F0F1A;
+  border-bottom-color: #1A1A2E;
+}
+.syn-harness-root.theme-anon-2 .syn-window-btn { color: #FF00FF; }
+.syn-harness-root.theme-anon-2 .syn-window-btn:hover { background: #1A1A2E; color: #FF00FF; }
+.syn-harness-root.theme-anon-2 .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Neural HUD window bar ── */
+.syn-harness-root.theme-ai .syn-window-header {
+  background: #0A0A0F;
+  border-bottom-color: #1E1E2A;
+}
+.syn-harness-root.theme-ai .syn-window-btn { color: #3B82F6; }
+.syn-harness-root.theme-ai .syn-window-btn:hover { background: #1A1A2A; color: #60A5FA; }
+.syn-harness-root.theme-ai .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+.scheme-light.theme-ai .syn-window-header {
+  background: linear-gradient(90deg, #FF0000, #FF7F00, #FFFF00, #00FF00, #0000FF, #4B0082, #8B00FF);
+  border-bottom-color: #FF00FF;
+}
+.scheme-light.theme-ai .syn-window-btn { color: #000000; }
+.scheme-light.theme-ai .syn-window-btn:hover { background: #FFFFFF; color: #000000; }
+.scheme-light.theme-ai .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── 1984 Telescreen window bar ── */
+.syn-harness-root.theme-1984 .syn-window-header {
+  background: #0A0A0A;
+  border-bottom-color: #1A1A1A;
+}
+.syn-harness-root.theme-1984 .syn-window-btn { color: #DC2626; }
+.syn-harness-root.theme-1984 .syn-window-btn:hover { background: #1A1A1A; color: #FF0000; }
+.syn-harness-root.theme-1984 .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+.scheme-light.theme-1984 .syn-window-header {
+  background: #F5F5F0;
+  border-bottom-color: #D4D4C8;
+}
+.scheme-light.theme-1984 .syn-window-btn { color: #B22222; }
+.scheme-light.theme-1984 .syn-window-btn:hover { background: #E8E8E0; color: #8B0000; }
+.scheme-light.theme-1984 .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Sakura Manga window bar ── */
+.syn-harness-root.theme-sakura .syn-window-header {
+  background: #F8E5EC;
+  border-bottom-color: #D4A8B8;
+}
+.syn-harness-root.theme-sakura .syn-window-btn { color: #8B4A6A; }
+.syn-harness-root.theme-sakura .syn-window-btn:hover { background: #F0D4E0; color: #5E2E44; }
+.syn-harness-root.theme-sakura .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+.scheme-light.theme-sakura .syn-window-header {
+  background: #F8E5EC;
+  border-bottom-color: #D4A8B8;
+}
+.scheme-light.theme-sakura .syn-window-btn { color: #8B4A6A; }
+.scheme-light.theme-sakura .syn-window-btn:hover { background: #F0D4E0; color: #5E2E44; }
+.scheme-light.theme-sakura .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Gasoline dark mode window bar ── */
+.scheme-dark.theme-gasoline .syn-window-header {
+  background: linear-gradient(90deg, #0F172A, #1E293B);
+  border-bottom-color: #334155;
+}
+.scheme-dark.theme-gasoline .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-gasoline .syn-window-btn:hover { background: #1E293B; color: #FFFFFF; }
+.scheme-dark.theme-gasoline .syn-btn-close:hover { background: #EF4444; color: #FFFFFF; }
+
+/* ── _cmd Port dark mode window bar ── */
+.scheme-dark.theme-cmdport .syn-window-header {
+  background: #0A0A0F;
+  border-bottom-color: #1A1A24;
+}
+.scheme-dark.theme-cmdport .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-cmdport .syn-window-btn:hover { background: #1A1A24; color: #FFFFFF; }
+.scheme-dark.theme-cmdport .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Pearpad Glass dark mode window bar ── */
+.scheme-dark.theme-pearpad .syn-window-header {
+  background: #0D1117;
+  border-bottom-color: #1F2328;
+}
+.scheme-dark.theme-pearpad .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-pearpad .syn-window-btn:hover { background: #161B22; color: #FFFFFF; }
+.scheme-dark.theme-pearpad .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── ANØN Hacker dark mode window bar ── */
+.scheme-dark.theme-anon .syn-window-header {
+  background: #0A0A0A;
+  border-bottom-color: #1A1A1A;
+}
+.scheme-dark.theme-anon .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-anon .syn-window-btn:hover { background: #1A1A1A; color: #FFFFFF; }
+.scheme-dark.theme-anon .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Neural HUD dark mode window bar ── */
+.scheme-dark.theme-ai .syn-window-header {
+  background: #0A0A0F;
+  border-bottom-color: #1E1E2A;
+}
+.scheme-dark.theme-ai .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-ai .syn-window-btn:hover { background: #1A1A2A; color: #FFFFFF; }
+.scheme-dark.theme-ai .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── 1984 Telescreen dark mode window bar ── */
+.scheme-dark.theme-1984 .syn-window-header {
+  background: #0A0A0A;
+  border-bottom-color: #1A1A1A;
+}
+.scheme-dark.theme-1984 .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-1984 .syn-window-btn:hover { background: #1A1A1A; color: #FFFFFF; }
+.scheme-dark.theme-1984 .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Sakura Manga dark mode window bar ── */
+.scheme-dark.theme-sakura .syn-window-header {
+  background: #1A1A1A;
+  border-bottom-color: #333333;
+}
+.scheme-dark.theme-sakura .syn-window-btn { color: #FFFFFF; }
+.scheme-dark.theme-sakura .syn-window-btn:hover { background: #333333; color: #FFFFFF; }
+.scheme-dark.theme-sakura .syn-btn-close:hover { background: #DC2626; color: #FFFFFF; }
+
+/* ── Cyberdeck light mode — vertical hazard stripes only, neon blue elements ── */
+.scheme-light.theme-cyberdeck .cyber-hazard {
+  display: none;
+}
+@keyframes cyberHazardMoveV {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 12px; }
+}
+
+.scheme-light.theme-cyberdeck .cyber-grid {
+  background-image:
+    linear-gradient(#00F0FF 1px, transparent 1px),
+    linear-gradient(90deg, #00F0FF 1px, transparent 1px);
+  background-size: 24px 24px;
+  opacity: 0.6;
+}
+
+.scheme-light.theme-cyberdeck .cyber-scan {
+  background: linear-gradient(to bottom, transparent 0%, rgba(0, 240, 255, 0.12) 50%, transparent 100%);
+  opacity: 0.8;
+}
+
+.scheme-light.theme-cyberdeck .cyber-ice-panel {
+  box-shadow: 4px 4px 0px #00F0FF, 0 0 20px rgba(0, 240, 255, 0.3);
+  border: 1px solid rgba(0, 240, 255, 0.4) !important;
+}
+.scheme-light.theme-cyberdeck .cyber-panel::after {
+  border-color: rgba(0, 240, 255, 0.3);
+}
+.scheme-light.theme-cyberdeck input[type=range].syn-harness-slider::-webkit-slider-thumb {
+  background: #00F0FF;
+  box-shadow: 0 0 8px #00F0FF;
+}
+.scheme-light.theme-cyberdeck input[type=range].syn-harness-slider::-webkit-slider-runnable-track {
+  background: rgba(0, 240, 255, 0.18);
+  border: 1px solid #00F0FF;
+}
+
+/* ── Cyberdeck dark mode — horizontal hazard stripes only ── */
+.scheme-dark.theme-cyberdeck .syn-window-header { background: #0D0D14; border-bottom-color: #1E1E2A; }
+.scheme-dark.theme-cyberdeck .syn-window-btn { color: #FCEE09; }
+.scheme-dark.theme-cyberdeck .syn-window-btn:hover { background: #13131A; color: #FCEE09; }
+.scheme-dark.theme-cyberdeck .syn-btn-close:hover { background: #FF00FF; color: #FFFFFF; }
+.scheme-dark.theme-cyberdeck { color: #FCEE09 !important; }
+
+.scheme-dark.theme-cyberdeck .cyber-hazard {
+  display: none;
+}
+
+/* ── Cyberdeck light mode — tool box toggles red ── */
+.scheme-light.theme-cyberdeck .syn-harness-tool-card-toggle {
+  border-color: #FF003C !important;
+}
+.scheme-light.theme-cyberdeck .syn-harness-tool-card-toggle-knob {
+  background: #FF003C !important;
+  box-shadow: 0 0 8px #FF003C;
+}
+
+/* ── Cyberdeck light mode — Levels of Trust & Effort highlight neon blue ── */
+.scheme-light.theme-cyberdeck .syn-harness-level-checkbox-checked {
+  background: #00F0FF !important;
+  border-color: #00F0FF !important;
+}
+
+/* ── Cyberdeck light mode — providers config button neon blue ── */
+.scheme-light.theme-cyberdeck .syn-harness-providers-gear-btn {
+  background: #00F0FF !important;
+  border-color: #00F0FF !important;
+  color: #000000 !important;
+}
+.scheme-light.theme-cyberdeck .syn-harness-providers-gear-btn .syn-harness-settings-icon {
+  stroke: #000000 !important;
+}
+
+/* ── Cyberdeck light mode — open settings button neon blue ── */
+.scheme-light.theme-cyberdeck .syn-harness-toolbox-settings-btn {
+  background: #00F0FF !important;
+  border-color: #00F0FF !important;
+  color: #000000 !important;
+}
+
+/* ── Cyberdeck light mode — Auto-Compact / Pin Vault buttons neon blue ── */
+.scheme-light.theme-cyberdeck .syn-harness-context-toggle-btn {
+  background: #00F0FF !important;
+  border-color: #00F0FF !important;
+  color: #000000 !important;
+}
 
 /* ── Syn Code panel — fills viewport below the header ── */
 #synCodePanel {
@@ -294,14 +764,214 @@ input {
   --scrollbar-thumb-active: rgba(79, 70, 229, 0.75);
 }
 
-/* Theme background effects */
-.syn-harness-root.theme-aether {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 16px 16px;
-}
 .syn-harness-root.theme-lumina {
   background-image: radial-gradient(at 15% 10%, rgba(79, 70, 229, 0.05) 0px, transparent 50%),
                     radial-gradient(at 85% 90%, rgba(16, 185, 129, 0.05) 0px, transparent 50%);
+}
+
+/* ── Theme 1: Aether Cockpit — Night sky background shows through all UI ── */
+.syn-harness-root.theme-aether,
+.syn-harness-root.theme-aether body,
+.syn-harness-root.theme-aether #syn-harness-root {
+  background: transparent !important;
+  background-image: none !important;
+}
+/* Panels, cards, windows, surfaces: dark mode semi-transparent over night sky */
+.syn-harness-root.theme-aether .syn-panel,
+.syn-harness-root.theme-aether .syn-surface,
+.syn-harness-root.theme-aether .syn-surface-inner,
+.syn-harness-root.theme-aether .syn-card,
+.syn-harness-root.theme-aether .syn-session-card,
+.syn-harness-root.theme-aether .syn-window,
+.syn-harness-root.theme-aether .syn-window-content,
+.syn-harness-root.theme-aether .syn-tab,
+.syn-harness-root.theme-aether .syn-tab-content,
+.syn-harness-root.theme-aether .syn-rail,
+.syn-harness-root.theme-aether .syn-sidebar,
+.syn-harness-root.theme-aether .syn-sessions,
+.syn-harness-root.theme-aether .syn-tool-box,
+.syn-harness-root.theme-aether .syn-input,
+.syn-harness-root.theme-aether .syn-elevated {
+  background: rgba(22, 18, 32, 0.58) !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  border-color: rgba(255, 255, 255, 0.30) !important;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.7), 0 0 8px rgba(124, 58, 237, 0.15) !important;
+}
+/* Light mode: slightly brighter panels over the same night sky */
+.scheme-light.theme-aether .syn-panel,
+.scheme-light.theme-aether .syn-surface,
+.scheme-light.theme-aether .syn-surface-inner,
+.scheme-light.theme-aether .syn-card,
+.scheme-light.theme-aether .syn-session-card,
+.scheme-light.theme-aether .syn-window,
+.scheme-light.theme-aether .syn-window-content,
+.scheme-light.theme-aether .syn-tab,
+.scheme-light.theme-aether .syn-tab-content,
+.scheme-light.theme-aether .syn-rail,
+.scheme-light.theme-aether .syn-sidebar,
+.scheme-light.theme-aether .syn-sessions,
+.scheme-light.theme-aether .syn-tool-box,
+.scheme-light.theme-aether .syn-input,
+.scheme-light.theme-aether .syn-elevated {
+  background: rgba(22, 18, 32, 0.38) !important;
+  background-image: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.35), 0 0 8px rgba(124, 58, 237, 0.12) !important;
+}
+/* Inputs and buttons: visible but subtle */
+.syn-harness-root.theme-aether .syn-input input {
+  background: rgba(22, 18, 32, 0.62) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.40) !important;
+  border-color: rgba(255, 255, 255, 0.40) !important;
+}
+.scheme-light.theme-aether .syn-input input {
+  background: rgba(22, 18, 32, 0.45) !important;
+  color: #11181C !important;
+  border: 1px solid rgba(0, 0, 0, 0.45) !important;
+  border-color: rgba(0, 0, 0, 0.45) !important;
+}
+.syn-harness-root.theme-aether .syn-btn,
+.syn-harness-root.theme-aether .syn-btn-provider,
+.syn-harness-root.theme-aether .syn-btn-model,
+.syn-harness-root.theme-aether .syn-message,
+.syn-harness-root.theme-aether .syn-message-bubble {
+  background: rgba(22, 18, 32, 0.58) !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  box-shadow: none !important;
+}
+/* Light mode buttons over night sky */
+.scheme-light.theme-aether .syn-btn,
+.scheme-light.theme-aether .syn-btn-provider,
+.scheme-light.theme-aether .syn-btn-model,
+.scheme-light.theme-aether .syn-message,
+.scheme-light.theme-aether .syn-message-bubble {
+  background: rgba(22, 18, 32, 0.38) !important;
+  background-image: none !important;
+  color: #FFB74D !important;
+  border: 1px solid rgba(0, 0, 0, 0.45) !important;
+  border-color: rgba(0, 0, 0, 0.45) !important;
+  box-shadow: none !important;
+}
+/* ── Scheme-specific body background overrides (gradient backgrounds) ── */
+.scheme-light.theme-gasoline body,
+.scheme-light.theme-gasoline #syn-harness-root {
+  background: linear-gradient(90deg, #E2E8F0, #CBD5E1, #94A3B8) !important;
+}
+.scheme-light.theme-cmdport body,
+.scheme-light.theme-cmdport #syn-harness-root {
+  background: #22C55E !important;
+}
+
+/* ── _cmd Port: Context Window green dots & % bar (light) ── */
+.scheme-light.theme-cmdport .syn-harness-context-legend-dot-vault,
+.scheme-light.theme-cmdport .syn-harness-context-legend-dot-tools,
+.scheme-light.theme-cmdport .syn-harness-context-legend-dot-history {
+  background: #00FF41 !important;
+}
+.scheme-light.theme-cmdport .syn-harness-context-seg-vault,
+.scheme-light.theme-cmdport .syn-harness-context-seg-tools,
+.scheme-light.theme-cmdport .syn-harness-context-seg-history {
+  background: #00FF41 !important;
+}
+.scheme-light.theme-cmdport .syn-harness-context-pct {
+  color: #00FF41 !important;
+}
+
+/* ── _cmd Port: Context Window green dots & % bar (dark) ── */
+.scheme-dark.theme-cmdport .syn-harness-context-legend-dot-vault,
+.scheme-dark.theme-cmdport .syn-harness-context-legend-dot-tools,
+.scheme-dark.theme-cmdport .syn-harness-context-legend-dot-history {
+  background: #00FF00 !important;
+}
+.scheme-dark.theme-cmdport .syn-harness-context-seg-vault,
+.scheme-dark.theme-cmdport .syn-harness-context-seg-tools,
+.scheme-dark.theme-cmdport .syn-harness-context-seg-history {
+  background: #00FF00 !important;
+}
+.scheme-dark.theme-cmdport .syn-harness-context-pct {
+  color: #00FF00 !important;
+}
+
+.scheme-dark.theme-cyberdeck .cyber-panel,
+.scheme-dark.theme-cyberdeck .cyber-box,
+.scheme-dark.theme-cyberdeck .cyber-ice-panel {
+  border-color: #FF1491 !important;
+  box-shadow: 4px 4px 0px #9370DB, 0 0 20px rgba(147, 112, 219, 0.4);
+}
+
+.scheme-light.theme-cyberdeck body,
+.scheme-light.theme-cyberdeck #syn-harness-root {
+  background: #FCEE09 !important;
+  color: #000000 !important;
+}
+
+.scheme-light.theme-cyberdeck .cyber-panel,
+.scheme-light.theme-cyberdeck .cyber-box,
+.scheme-light.theme-cyberdeck .cyber-ice-panel {
+  border-color: #DC2626 !important;
+  box-shadow: 4px 4px 0px #DC2626, 0 0 20px rgba(220, 38, 38, 0.4);
+}
+.scheme-light.theme-ai body,
+.scheme-light.theme-ai #syn-harness-root {
+  background: linear-gradient(90deg, #FF0000, #FF7F00, #FFFF00, #00FF00, #0000FF, #4B0082, #8B00FF) !important;
+}
+.scheme-light.theme-obsidian body,
+.scheme-light.theme-obsidian #syn-harness-root {
+  background: #E2E8F0 !important;
+}
+.scheme-light.theme-aether body,
+.scheme-light.theme-aether #syn-harness-root {
+  background: transparent !important;
+  background-image: none !important;
+}
+.scheme-light.theme-lumina body,
+.scheme-light.theme-lumina #syn-harness-root {
+  background: #F3F4F7 !important;
+}
+.scheme-light.theme-pearpad body,
+.scheme-light.theme-pearpad #syn-harness-root {
+  background: #F5F5F7 !important;
+}
+.scheme-light.theme-anon body,
+.scheme-light.theme-anon #syn-harness-root {
+  background: #F8F5F0 !important;
+}
+
+/* ── ANØN Hacker 2 light mode — visible outlines ── */
+body.scheme-light.theme-anon-2 .syn-harness-settings-btn,
+#syn-harness-root.scheme-light.theme-anon-2 .syn-harness-settings-btn {
+  border: 1px solid #FFFFFF !important;
+  outline: 1px solid #FFFFFF !important;
+}
+body.scheme-light.theme-anon-2 .syn-harness-settings-close,
+#syn-harness-root.scheme-light.theme-anon-2 .syn-harness-settings-close {
+  border: 1px solid #FFFFFF !important;
+  outline: 1px solid #FFFFFF !important;
+}
+body.scheme-light.theme-anon-2 .syn-harness-providers-gear-btn,
+#syn-harness-root.scheme-light.theme-anon-2 .syn-harness-providers-gear-btn {
+  border: 1px solid #FFFFFF !important;
+  outline: 1px solid #FFFFFF !important;
+}
+body.scheme-light.theme-anon-2 .syn-harness-context-cap-slider,
+#syn-harness-root.scheme-light.theme-anon-2 .syn-harness-context-cap-slider {
+  background: #FFFFFF !important;
+  height: 8px !important;
+  border-radius: 4px !important;
+}
+.scheme-light.theme-1984 body,
+.scheme-light.theme-1984 #syn-harness-root {
+  background: #D8CEB5 !important;
+}
+.scheme-light.theme-sakura body,
+.scheme-light.theme-sakura #syn-harness-root {
+  background: #F8E5EC !important;
 }
 
 /* ── Animations ── */
@@ -1274,18 +1944,26 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
 /* ── Theme Switcher ── */
 .syn-harness-theme-switcher {
   display: flex;
-  gap: 2px;
+  flex-direction: column;
+  gap: 8px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  padding: 2px;
+  padding: 6px;
+}
+
+.syn-harness-theme-switcher-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
 }
 
 .syn-harness-theme-tab {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding: 4px 6px;
   border-radius: 8px;
   font-size: 10px;
   font-weight: 600;
@@ -1293,6 +1971,7 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   transition: all 0.2s;
   border: 1px solid transparent;
   white-space: nowrap;
+  width: 100%;
 }
 .syn-harness-theme-tab:hover { color: var(--text); background: var(--bg-elevated); }
 .syn-harness-theme-tab.syn-harness-theme-tab-active {
@@ -1307,6 +1986,59 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.2px;
+}
+
+/* ── Light/Dark toggle button ── */
+.syn-harness-theme-color-scheme-wrap {
+  width: 100%;
+  padding: 6px 0;
+}
+.syn-harness-theme-color-scheme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.syn-harness-theme-color-scheme:hover {
+  background: var(--bg-surface);
+  border-color: var(--border-focus);
+}
+.syn-harness-theme-color-scheme .syn-harness-theme-color-scheme-toggle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  box-shadow: 0 0 8px var(--accent-glow);
+  flex-shrink: 0;
+}
+
+/* Light/Dark words — one highlighted per mode, follows theme accent */
+.syn-harness-theme-cs-sep {
+  color: var(--text-muted);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+.syn-harness-theme-cs-word {
+  transition: all 0.2s;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.syn-harness-theme-cs-word.syn-harness-theme-cs-active {
+  color: #ffffff;
+  background: var(--accent-primary);
+  padding: 2px 8px;
+  border-radius: 6px;
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 /* ── Left Rail ── */
@@ -2835,6 +3567,20 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   font-size: 12px !important;
 }
 
+/* ── Provider logo icons — masked SVG tinted to exact theme/mode color ── */
+.syn-harness-provider-type-logo,
+.syn-harness-provider-detail-logo {
+  width: 20px !important;
+  height: 20px !important;
+  flex-shrink: 0 !important;
+  mask-size: contain !important;
+  mask-repeat: no-repeat !important;
+  mask-position: center !important;
+  -webkit-mask-size: contain !important;
+  -webkit-mask-repeat: no-repeat !important;
+  -webkit-mask-position: center !important;
+}
+
 .syn-harness-provider-config-detail {
   flex: 1 !important;
   overflow-y: auto !important;
@@ -3518,20 +4264,43 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   height: 100%;
 }
 
+.syn-harness-brain-vault-sessions-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
 .syn-harness-brain-vault-sessions-search {
   width: 100%;
   padding: 8px 12px;
   margin-bottom: 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  background: var(--bg-surface);
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
   font-size: 13px;
   box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow: none;
+}
+.syn-harness-brain-vault-sessions-search::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
 }
 .syn-harness-brain-vault-sessions-search:focus {
   outline: none;
-  border-color: var(--border-focus);
+  box-shadow: none;
+}
+.syn-harness-brain-vault-sessions-wrap.is-hovered,
+.syn-harness-brain-vault-sessions-wrap.is-shocked {
+  box-shadow: 0 0 0 2px var(--border-focus), 0 0 16px var(--accent-glow);
+}
+
+/* Global search pill hover/shocked glow — arcs follow the pill's rounded outline. */
+.syn-harness-search-pill.is-hovered,
+.syn-harness-search-pill.is-shocked {
+  box-shadow: 0 0 0 2px var(--border-focus), 0 0 16px var(--accent-glow);
 }
 
 .syn-harness-brain-vault-sessions-list {
@@ -4378,6 +5147,33 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
 .syn-harness-root.theme-lumina .typ3-hl-list { color: var(--text-muted); }
 .syn-harness-root.theme-lumina .typ3-hl-plain { color: var(--text); }
 
+/* ── Lumina Studio: pale-purple accents (light mode) ── */
+.scheme-light.theme-lumina .syn-harness-new-project-btn {
+  color: #C7B3E3 !important;
+  border-color: #C7B3E3 !important;
+}
+.scheme-light.theme-lumina .syn-harness-new-session-btn {
+  color: #C7B3E3 !important;
+  border-color: #C7B3E3 !important;
+}
+.scheme-light.theme-lumina .syn-harness-context-title {
+  color: #C7B3E3 !important;
+}
+.scheme-light.theme-lumina .syn-harness-context-used {
+  color: #C7B3E3 !important;
+}
+.scheme-light.theme-lumina .syn-harness-context-pct {
+  color: #C7B3E3 !important;
+}
+.scheme-light.theme-lumina .syn-harness-chat-send-label {
+  color: #C7B3E3 !important;
+}
+
+/* ── Lumina Studio: dark-blue Run button text (dark mode) ── */
+.scheme-dark.theme-lumina .syn-harness-chat-send-label {
+  color: #1D4ED8 !important;
+}
+
 /* ── Typ3 Status Bar ── */
 .typ3-view-status {
   display: flex;
@@ -4410,5 +5206,91 @@ input[type=range].syn-harness-slider::-webkit-slider-thumb {
   background: var(--bg-input);
   color: var(--text-secondary);
   margin-left: 6px;
+}
+
+/* ── Obsidian Arc: High Voltage UI ──
+   Lightning hover arcs + click discharges on interactive elements.
+   Colours match the obsidian lightning strike per scheme:
+   light scheme → violet #7C3AED · dark scheme → white #FFFFFF.
+*/
+.syn-harness-root.theme-obsidian .electric-target {
+  transition: box-shadow 0.15s ease, transform 0.08s ease;
+}
+
+/* Hover glow — light scheme (same violet as the lightning strike) */
+.scheme-light.theme-obsidian .electric-target.is-hovered,
+.scheme-light.theme-obsidian button:not([type=range]):not([type=checkbox]):not([type=radio]):hover,
+.scheme-light.theme-obsidian [role="button"]:hover,
+.scheme-light.theme-obsidian a:hover,
+.scheme-light.theme-obsidian select:hover,
+.scheme-light.theme-obsidian textarea:hover {
+  box-shadow: 0 0 14px rgba(124, 58, 237, 0.5), inset 0 0 10px rgba(124, 58, 237, 0.18);
+  transform: translateY(-1px);
+}
+
+/* Shocked (click) glow — light scheme */
+.scheme-light.theme-obsidian .electric-target.is-shocked {
+  box-shadow: 0 0 22px rgba(124, 58, 237, 0.85), 0 0 45px rgba(124, 58, 237, 0.4), inset 0 0 14px rgba(255, 255, 255, 0.4);
+  transform: translateY(0) scale(0.98);
+}
+
+/* Hover glow — dark scheme (same white as the lightning strike) */
+.scheme-dark.theme-obsidian .electric-target.is-hovered,
+.scheme-dark.theme-obsidian button:not([type=range]):not([type=checkbox]):not([type=radio]):hover,
+.scheme-dark.theme-obsidian [role="button"]:hover,
+.scheme-dark.theme-obsidian a:hover,
+.scheme-dark.theme-obsidian select:hover,
+.scheme-dark.theme-obsidian textarea:hover {
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.45), inset 0 0 10px rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+/* Shocked (click) glow — dark scheme */
+.scheme-dark.theme-obsidian .electric-target.is-shocked {
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.8), 0 0 45px rgba(255, 255, 255, 0.45), inset 0 0 14px rgba(255, 255, 255, 0.45);
+  transform: translateY(0) scale(0.98);
+}
+
+/* Toolbox hover glow — light scheme */
+.scheme-light.theme-obsidian .syn-harness-toolbox-rail .electric-target.is-hovered,
+.scheme-light.theme-obsidian .syn-harness-toolbox-rail button:hover,
+.scheme-light.theme-obsidian .syn-harness-toolbox-rail [role="button"]:hover,
+.scheme-light.theme-obsidian .syn-harness-toolbox-rail a:hover,
+.scheme-light.theme-obsidian .syn-harness-toolbox-rail .syn-harness-toggle-toolbox:hover {
+  box-shadow: 0 0 14px rgba(124, 58, 237, 0.5), inset 0 0 10px rgba(124, 58, 237, 0.18);
+  transform: translateY(-1px);
+}
+
+/* Toolbox shocked glow — light scheme */
+.scheme-light.theme-obsidian .syn-harness-toolbox-rail .electric-target.is-shocked {
+  box-shadow: 0 0 22px rgba(124, 58, 237, 0.85), 0 0 45px rgba(124, 58, 237, 0.4), inset 0 0 14px rgba(255, 255, 255, 0.4);
+  transform: translateY(0) scale(0.98);
+}
+
+/* Toolbox hover glow — dark scheme */
+.scheme-dark.theme-obsidian .syn-harness-toolbox-rail .electric-target.is-hovered,
+.scheme-dark.theme-obsidian .syn-harness-toolbox-rail button:hover,
+.scheme-dark.theme-obsidian .syn-harness-toolbox-rail [role="button"]:hover,
+.scheme-dark.theme-obsidian .syn-harness-toolbox-rail a:hover,
+.scheme-dark.theme-obsidian .syn-harness-toolbox-rail .syn-harness-toggle-toolbox:hover {
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.45), inset 0 0 10px rgba(255, 255, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+/* Toolbox shocked glow — dark scheme */
+.scheme-dark.theme-obsidian .syn-harness-toolbox-rail .electric-target.is-shocked {
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.8), 0 0 45px rgba(255, 255, 255, 0.45), inset 0 0 14px rgba(255, 255, 255, 0.45);
+  transform: translateY(0) scale(0.98);
+}
+
+/* High-voltage canvas overlay paints above all UI, never blocks clicks */
+.obsidian-lightning-canvas {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  pointer-events: none !important;
+  z-index: 9998 !important;
+  display: block !important;
 }
 

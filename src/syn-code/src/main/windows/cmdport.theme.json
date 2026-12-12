@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "_cmd Port",
+  "id": "cmdport",
+  "light": {
+    "palette": {
+      "neutral": "#22C55E",
+      "ink": "#000000",
+      "primary": "#00FF41",
+      "success": "#00FF41",
+      "warning": "#B8860B",
+      "error": "#FF0000",
+      "info": "#00FF41",
+      "accent": "#00FF41",
+      "interactive": "#00FF41"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#020402",
+      "ink": "#00FF41",
+      "primary": "#00FF41",
+      "success": "#00FF41",
+      "warning": "#B8860B",
+      "error": "#FF0000",
+      "info": "#00FF41",
+      "accent": "#00FF41",
+      "interactive": "#00FF41"
+    }
+  }
+}

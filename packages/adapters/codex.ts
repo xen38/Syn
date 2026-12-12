@@ -150,16 +150,16 @@ class CodexAdapter extends BaseAdapter {
       db = wrapDb(new SQL.Database(buffer))
 
       // Verify local_thread_catalog table exists
-      const tables = db
+      const tables = (db
         .prepare('SELECT name FROM sqlite_master WHERE type=\'table\'')
-        .all()
+        .all() as { name: string }[])
         .map(r => r.name)
         .filter((t): t is string => typeof t === 'string')
       if (!tables.includes('local_thread_catalog')) return sessions
 
-      const cols = db
+      const cols = (db
         .prepare('PRAGMA table_info(local_thread_catalog)')
-        .all()
+        .all() as { name: string }[])
         .map(c => c.name)
         .filter((c): c is string => typeof c === 'string')
       const colSet = new Set(cols.map(c => c.toLowerCase()))

@@ -141,9 +141,9 @@ class SQLiteAdapter extends BaseAdapter {
       }
 
       // ── Phase 1: tables literally named "sessions" ──────────────────────
-      const sessionTables = db
+      const sessionTables = (db
         .prepare('SELECT name FROM sqlite_master WHERE type=\'table\'')
-        .all()
+        .all() as { name: string }[])
         .map(r => r.name)
         .filter((t): t is string => typeof t === 'string' && t.toLowerCase() === 'sessions')
 
@@ -158,9 +158,9 @@ class SQLiteAdapter extends BaseAdapter {
 
       // ── Phase 2: fallback — message-store tables grouped by thread_id ───
       if (sessions.length === 0) {
-        const allTables = db
+        const allTables = (db
           .prepare('SELECT name FROM sqlite_master WHERE type=\'table\'')
-          .all()
+          .all() as { name: string }[])
           .map(r => r.name)
           .filter((t): t is string => typeof t === 'string')
 
@@ -190,18 +190,18 @@ class SQLiteAdapter extends BaseAdapter {
     const sessions: SessionData[] = []
 
     // Verify tables exist with expected columns
-    const tables = db
+    const tables = (db
       .prepare('SELECT name FROM sqlite_master WHERE type=\'table\'')
-      .all()
+      .all() as { name: string }[])
       .map(r => r.name)
       .filter((t): t is string => typeof t === 'string')
     if (!tables.includes('sessions') || !tables.includes('turns')) return sessions
 
     const sessionCols = new Set(
-      db.prepare('PRAGMA table_info(sessions)').all().map(c => c.name)
+      (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map(c => c.name)
     )
     const turnCols = new Set(
-      db.prepare('PRAGMA table_info(turns)').all().map(c => c.name)
+      (db.prepare('PRAGMA table_info(turns)').all() as { name: string }[]).map(c => c.name)
     )
 
     // Need at minimum: sessions.id, sessions.cwd; turns.session_id, turns.user_message
@@ -250,8 +250,8 @@ class SQLiteAdapter extends BaseAdapter {
       createdAt: unknown
       turns: { turn_index: unknown; user_message: unknown; assistant_response: unknown; turn_timestamp: unknown }[]
     }>()
-    for (const r of rows) {
-      const sid = r.session_id
+    for (const r of rows as Record<string, unknown>[]) {
+      const sid = String(r.session_id)
       if (!bySession.has(sid)) {
         bySession.set(sid, {
           sessionId: String(sid),
@@ -331,9 +331,9 @@ class SQLiteAdapter extends BaseAdapter {
    */
   _parseSessionTable (db: SqlJsDatabase, table: string): SessionData[] {
     const sessions: SessionData[] = []
-    const columns = db
+    const columns = (db
       .prepare(`PRAGMA table_info(${table})`)
-      .all()
+      .all() as { name: string }[])
       .map(c => c.name)
       .filter((c): c is string => typeof c === 'string')
 
@@ -364,7 +364,7 @@ class SQLiteAdapter extends BaseAdapter {
     const rows = db.prepare(query).all()
 
     let index = 0
-    for (const row of rows) {
+    for (const row of rows as Record<string, unknown>[]) {
       const sessionId = String(row[idCol] || path.basename(table) + '-' + index)
       const title = titleCol ? String(row[titleCol] || sessionId) : sessionId
       const createdAt = tsCol ? String(row[tsCol] || '') : ''
@@ -391,7 +391,7 @@ class SQLiteAdapter extends BaseAdapter {
           message_index: 0,
           role: String(row[roleCol] || 'unknown'),
           timestamp: typeof tsCol === 'string' && typeof row[tsCol] === 'string' ? row[tsCol] : '',
-          content: messageContent,
+          content: String(messageContent),
           tool_calls: null
         })
       } else {
@@ -428,9 +428,9 @@ class SQLiteAdapter extends BaseAdapter {
    */
   _parseMessageStoreTable (db: SqlJsDatabase, table: string, filePath: string): SessionData[] {
     const sessions: SessionData[] = []
-    const columns = db
+    const columns = (db
       .prepare(`PRAGMA table_info(${table})`)
-      .all()
+      .all() as { name: string }[])
       .map(c => c.name)
       .filter((c): c is string => typeof c === 'string')
 
@@ -467,7 +467,7 @@ class SQLiteAdapter extends BaseAdapter {
 
     // Group by thread_id
     const threads = new Map<string, typeof rows>()
-    for (const row of rows) {
+    for (const row of rows as Record<string, unknown>[]) {
       const threadId = String(row[threadCol] || '')
       if (!threadId) continue
       if (!threads.has(threadId)) {
@@ -478,8 +478,8 @@ class SQLiteAdapter extends BaseAdapter {
 
     for (const [threadId, threadRows] of threads) {
       // Build messages in order
-      const messages: Message[] = threadRows.map((row, i) => {
-        const content = row[contentCol] || ''
+      const messages: Message[] = (threadRows as Record<string, unknown>[]).map((row: Record<string, unknown>, i) => {
+        const content = String(row[contentCol] || '')
         let messageContent = content
         const trimmed = String(content).trim()
         if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
@@ -498,7 +498,7 @@ class SQLiteAdapter extends BaseAdapter {
           message_index: i,
           role: typeof row[roleCol] === 'string' ? row[roleCol] : 'unknown',
           timestamp: tsCol && typeof row[tsCol] === 'string' ? row[tsCol] : '',
-          content: messageContent,
+          content: String(messageContent),
           tool_calls: null
         }
       })

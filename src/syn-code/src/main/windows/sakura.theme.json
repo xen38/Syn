@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Sakura Manga",
+  "id": "sakura",
+  "light": {
+    "palette": {
+      "neutral": "#FFF4F7",
+      "ink": "#1E1926",
+      "primary": "#F43F5E",
+      "success": "#34C759",
+      "warning": "#F59E0B",
+      "error": "#F43F5E",
+      "info": "#4C1D95",
+      "accent": "#F43F5E",
+      "interactive": "#F43F5E"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#2A2A2A",
+      "ink": "#FFFFFF",
+      "primary": "#F43F5E",
+      "success": "#FFFFFF",
+      "warning": "#F59E0B",
+      "error": "#F43F5E",
+      "info": "#4C1D95",
+      "accent": "#F43F5E",
+      "interactive": "#F43F5E"
+    }
+  }
+}

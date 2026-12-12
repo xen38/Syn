@@ -1,0 +1,410 @@
+﻿
+# EVAL.mb — Syn harness evaluation (deep pass)
+
+> Purpose: evaluate the **Syn** desktop harness against deep research on how AI coding harnesses work, their base infrastructure/architecture, crucial software elements, and the inside features/capabilities a functional, reliable harness needs. Deep second-pass expansion.
+>
+> Hard constraint (user): **DO NOT CHANGE ANY FILE OF THE PROJECT. ONLY EVAL.mB MAY BE CREATED/MODIFIED.**
+>
+> Structure:
+> - `Secction:Research` — research findings saved incrementally (how harnesses work, infrastructure/architecture, software elements, inside features/capabilities), with references to OpenCode (`opencode-research`) and Syn examples.
+> - `Secction:Analisis` — Syn analysed repeatedly against the research checklist; every discrepancy logged as a discrete entry; analysis repeated until no remaining discrepancy lacks an entry.
+>
+> Status: deep second pass complete. Previous discrepancy entries re-verified against newly discovered Syn depth (MCP client, models.dev, brain commands, session hosting/interrupt, tool management, feature flags, plugin/skill systems, machines service, HTTP API, chat, drafts/blobs, single-instance lock, drive autodetect). Several earlier entries corrected (notably A3 — Syn HAS an MCP client).
+
+---
+
+# Secction:Research
+
+## 1. What a harness is (working definition)
+
+A "harness" in the AI-coding-agent context is the runtime/shell that hosts an AI coding agent (or many agents) and connects it to the developer's local environment: filesystem, shell/PTY, version control, model providers, MCP servers, tools, permissions, session persistence, and search/indexing over past sessions. It is not the model itself; it is the orchestration layer that makes the agent able to act safely and be usable over time.
+
+A harness can operate in two modes:
+- **Archive/index mode**: read-only ingestion of past sessions from foreign harnesses (Cline, Codex, Copilot, OpenCode, Cursor, Windsurf, Continue, Zed, Roo, Aider, Gemini, Pi, T3 Code, Claude Code, etc.), parsing into a common Session/Message schema, indexing for search, with a brain/memory vault.
+- **Live/agent mode**: hosting live agent turns — per-session bus/db/store/execution/inbox, tool dispatch with schema validation, sandboxed/PTY execution, permission rulesets, model completion routing, MCP client connections to external servers.
+
+Syn is primarily an archive/index-mode harness with live-adjacent features (session creation, interrupt tracking, chat via brain:plan or provider, MCP client+server).
+
+Research sources used:
+- Local repo: `K:\Repos\opencode-research\opencode` (OpenCode, anomalyco/opencode) — packages/core (session, tool, mcp, bus, database, config, permission, mcp-client, …), AGENTS.md architecture rules, docs/agents, docs/mcp-servers.
+- Web docs fetched: opencode.ai/docs/agents, opencode.ai/docs/mcp-servers.
+- Local project under evaluation: `K:\Repos\locate` (Syn) — Electron desktop app, main.ts, mcp-server.ts, packages/core/index.ts (IndexingEngine), packages/adapters (registry.ts, base.ts, opencode.ts, codex.ts + per-harness adapters), packages/core/brainmaxxing.ts, packages/core/db-compat.ts, src/syn-code app.
+
+## 2. How harnesses work (lifecycle)
+
+A harness typically runs this loop:
+
+1. **Discovery / source registration** — locate harness data directories (e.g. `~/.local/share/opencode/opencode.db`, Cline/Codex/Copilot JSONL, Cursor globalStorage, etc.), detect which harness owns a path, register each as an indexable source. Includes drive autodetection and single-instance guards.
+2. **Parsing / ingestion** — read each harness's native storage format (SQLite, JSONL, JSON), convert to a common internal Session/Message model, redact secrets, normalise roles/timestamps/tool calls. Read-only into foreign data.
+3. **Indexing / search** — build full-text / BM25-style index over session content so past sessions can be retrieved by query; support incremental re-indexing of changed sources only; fingerprinting (sha256 of path|size|mtimeMs) to skip unchanged files; excluded-path filtering.
+4. **Session hosting** — for live agents, maintain a per-session state machine: bus (events), database (persistence), store (in-memory state), execution (tool runs), inbox (pending inputs). Run the agent turn: plan → call tools → observe → repeat until done. Modes: primary / subagent / all. Interrupt/cancellation support.
+5. **Tool dispatch** — validate tool schemas (Zod-like), execute in sandbox/PTY, enforce permission rulesets, stream results back to the model. Extensible tool registry (register by name+schema+execute).
+6. **MCP integration** — act as MCP client to remote/local servers (stdio/SSE/Streamable HTTP), connection pool, OAuth for remote MCP; AND expose the harness's own capabilities as an MCP server (resources/tools).
+7. **Model management** — provider registry, model-list fetch (models.dev style), API keys stored securely, active/inactive toggle per model, completion routing to the selected provider/model, rich model metadata (toolEnabled/toolLimits/toolConfigs).
+8. **Memory / brain** — a persistent "brain" or memory vault summarising sessions, rebuilt on change (fs.watch debounced), exposed read/write/reflect/meditate/ruminate/plan/review via API; serial-tagged notes (#000000-#999999); path containment/security (no traversal, no symlink escape).
+9. **Database health** — detect corrupt/truncated DB, back it up (.bak), rebuild from source archives, report health (healthy/corrupt/rebuilding), never auto-delete.
+10. **UIs / IPC / API** — main process ↔ renderer IPC for config, harness add/remove/list, DB health/rebuild, window controls; optional CLI + MCP server exposing search/session/context/brain; optional HTTP API surface; plugin/skill extensibility; drafts/blobs storage; machines service (local+remote).
+
+## 3. Base infrastructure & architecture a harness needs
+
+| Layer | Responsibility | OpenCode example | Syn example |
+|---|---|---|---|
+| Process model | Electron main + renderer; or CLI + desktop + web | CLI (Node/Effect) + desktop/web | Electron main.ts + src/syn-code renderer |
+| Config | providers, models, projects, harness enable/disable, redaction, tool limits, drafts, storage, plugins | config package (Effect) | SynConfig in main.ts (synCodeProviders/Models/Projects, toolEnabled/toolLimits/toolConfigs, synCodeStorage, synCodePlugins, drafts) |
+| Storage | SQLite/sql.js or better-sqlite3, schema versioning | database package | IndexingEngine (sources/sessions/messages tables) + sql.js db-compat wrapper |
+| Indexing | full-text / BM25, incremental, secret redaction, fingerprinting, excluded paths | — | IndexingEngine with LIKE ranking, redactSecrets (Phase 8), incrementalIndex, fingerprinting, MAX_INDEX_FILE_SIZE 200MB, isNonSessionFile filter |
+| Session model | Session/Message common schema across harnesses | session.ts (Session.make) | packages/adapters/base.ts (SessionData/Message) |
+| Harness adapters | per-harness validators/discover/parse | — | AdapterRegistry + detectHarness, ~14 adapters (Cline, Codex, Copilot, OpenCode, …) |
+| IPC / API | main↔renderer, CLI, MCP, HTTP | — | ipcMain handlers; mcp-server.ts (syn_* tools); syn-code:http-invoke |
+| Session host (live) | per-session bus/db/store/execution/inbox, interrupt | session.ts bus/db/store/execution/inbox | synSessions map + session:create/session:interrupt/session:list (interrupt tracking); chat via brain:plan or provider |
+| Watch / rebuild | fs.watch debounced rebuild of brain/index | — | watchBrainIndex (fs.watch recursive + debounce) |
+| DB health gates | healthy/corrupt/rebuilding, backup .bak, never auto-delete | — | IndexingEngine dbHealth + rebuild(preserveCorrupt) |
+| Secret redaction | redact secrets at index time, never touch originals | — | redactSecrets patterns (Phase 8, 7 patterns) |
+| Memory/brain | persistent summaries, read/write/reflect/meditate/ruminate/plan/review | — | brainmaxxing brain/ + rebuildIndex + all brain commands; path containment G1 |
+| MCP client | stdio/SSE/Streamable HTTP, connection pool, OAuth | mcp package (client/connection/stdio/pool) | main.ts MCP client service (@modelcontextprotocol/sdk) + mcp server |
+| Model management | provider registry, model list fetch, keys, toggle, routing | — | models.dev fetch (initModelsDev), @opencode-ai/models, SynCodeProvider/SynCodeModel, model:toggle |
+| Tool runtime | schema validation, sandbox/PTY, permission rulesets, streaming | tool runtime.ts | Syn tool registry (OpenAI-compatible), feature flags, machines service |
+| Permissions | rulesets per tool/path (allow/deny/ask), session-scoped, auditable | permission package | feature flag gates (machines, full_codemode, mcp); no full ruleset engine confirmed |
+| CLI + IPC + API | IPC handlers, headless CLI, MCP server, HTTP API | — | IPC (config/db/harness/provider/model/project/session/brain/mcp/skill/plugin/storage), MCP server, HTTP invoke, CLI unconfirmed |
+| Extensibility | plugins, skills, drafts/blobs, storage namespaces | — | syn-code plugin system, skill system, drafts/blobs, synCodeStorage |
+| Machines service | local + remote machine registry, online/paired/os/arch | — | synMachineRegister/List/Get, local machine registered |
+
+Key architectural principles (from OpenCode AGENTS.md, applicable to harnesses):
+- Module dependency direction is strict; avoid circular deps.
+- No ad-hoc try/catch; handle errors at boundaries.
+- No `any`; strict typing.
+- Effect-based concurrency/resource management for sessions/tools.
+- Branch-per-feature + conventional commits; deterministic builds.
+
+## 4. Crucial software elements & how they should be coded/setup
+
+### 4.1 Adapter abstraction (per-harness)
+- Interface: `canHandle(filePath)`, `discover(dir)`, `parseSession(file)` / `parseAllSessions(file)`, `extractText(file)`.
+- Each adapter knows ONE harness's native paths + schema; returns common `SessionData` (sessionId, title, createdAt, messages[], filePath, harness).
+- Messages: `{session_id, message_index, role, timestamp, content, tool_calls}`.
+- Setup: register adapters in an `AdapterRegistry`; `detectHarness(path)` picks the right adapter (dir-name based); per-harness enabled/disable settings.
+- Read-only: open foreign DBs readonly, never write into foreign harness directories.
+- Per-harness session validators to avoid false positives (agent definitions, caches, configs).
+
+### 4.2 Indexing engine
+- Schema: sources, sessions, messages; full-text index (SQLite FTS or BM25-style LIKE ranking).
+- `addSource(dir, harness)` → returns count; skip unchanged files (incremental, fingerprint-based).
+- `incrementalIndex()` re-indexes only changed sources in batches, yields between batches.
+- `redactSecrets(content, patterns)` at index time; originals never modified.
+- `dbHealth` state machine: healthy / corrupt / rebuilding; `rebuild(preserveCorrupt)` backs up corrupt DB as `.bak-*` then rebuilds from archives; never auto-delete.
+- `excludedPaths` with separator-aware descendant matching; `MAX_INDEX_FILE_SIZE` guard (200MB); `isNonSessionFile` filter.
+- `addSession()` creates new sessions for new conversations started from the harness.
+
+### 4.3 Session host (live agents)
+- Per session: bus (event emission), database (persistence), store (in-memory state), execution (tool runner), inbox (pending user/tool input).
+- Turn loop: receive input → agent plans → validate tool schema → execute → stream result → repeat → persist.
+- Modes: primary / subagent / all.
+- Interrupt/cancellation: register session, stop background commands and subagents, list tracked sessions.
+
+### 4.4 Tool runtime
+- Schema validation for every tool (Zod-like, OpenAI-compatible input/output schema).
+- Sandboxed/PTY execution for shell tools; permission rulesets gate file/shell/network access.
+- Streaming results back to model; tool-call + tool-result message roles.
+- Extensible registry: add tools by name+schema+execute, no dispatch changes.
+- Feature flags gate tools behind configurable flags (opt-in, local-only).
+
+### 4.5 MCP (client + server)
+- Client: stdio / SSE / Streamable HTTP transports; connection pool; OAuth for remote MCP; capability negotiation (tools/resources/prompts); readResource returns text/blob contents.
+- Server: expose harness capabilities (search, get session, get context, list harnesses, index, status, brain read/write/reflect/meditate/ruminate/plan/review) as MCP tools.
+- Local MCP servers configured per-project; remote MCP via OAuth.
+- Feature flag (`mcp`) gates client tools.
+
+### 4.6 Model management
+- Provider registry + model list fetch (e.g. models.dev metadata, `initModelsDev` fetches `https://models.dev/models.json`).
+- API keys stored securely (credential/vault); active/inactive toggle per model.
+- Rich model metadata: SynCodeProvider/SynCodeModel with toolEnabled/toolLimits/toolConfigs.
+- Route completion requests to the selected provider/model (curated models snapshot + refresh script).
+
+### 4.7 Permissions
+- Rulesets per tool/path (allow/deny/ask); session-scoped; auditable; never silently bypass.
+- Syn currently uses feature flags (machines, full_codemode, mcp) as a lighter gate; a full ruleset engine is not confirmed.
+
+### 4.8 Brain / memory vault
+- Persistent directory `brain/`; `index.md` rebuilt by fs.watch debounce when brain files change.
+- Path containment (G1): reject absolute paths, traversal (`..`), mixed separators, symlink escapes via realpath.
+- Serial tags (#000000-#999999) for vault notes; `brainNextSerial()` scans all files for `Serial: #NNNNNN`.
+- Commands: brainRead/brainWrite/brainList/brainRename/brainDelete/brainImport/brainSetDir/rebuildIndex/readIndexMd.
+- Higher-order: reflect (session learnings → memories/), meditate (audit vault, prune stale, extract principles), ruminate (mine archived sessions for patterns), plan (task → phased plan), review (content against principles).
+- MCP tools: syn_read_brain, syn_write_brain, syn_reflect, syn_meditate, syn_ruminate, syn_plan, syn_review.
+
+### 4.9 CLI + IPC + API surface
+- IPC handlers: config get/set, db:health, db:rebuild, harness add/remove/list/settings/autodetect, source:index/indexAll/incrementalIndex, session:list/listAll/read/search/getContext/delete/deleteFile/create, syn-code providers/models/projects CRUD, syn-code:models:fetch, syn-code:model:toggle, SynWindow controls, dialog:openFolder, brain:* (14 handlers), mcp:* (10 handlers), skill:* (6 handlers), machine:* (2 handlers), draft:* (6 handlers), storage:* (3 handlers), plugin:* (3 handlers), server-start/stop, http-invoke, chat, import-opencode-sessions, service-discover, ensure-service.
+- CLI equivalent for headless/scriptable use (not confirmed in Syn).
+- MCP server exposing `syn_search`, `syn_get_session`, `syn_get_context`, `syn_list_sessions`, `syn_list_harnesses`, `syn_add_harness`, `syn_index_source`, `syn_index_all`, `syn_status`, `syn_read_brain`, `syn_write_brain`, `syn_reflect`, `syn_meditate`, `syn_ruminate`, `syn_plan`, `syn_review`.
+- HTTP API invoke mapping routes to internal handlers (localhost-only REST surface, no standalone port).
+
+### 4.10 Additional harness infrastructure
+- Single-instance lock (prevent multiple app instances).
+- Drive autodetection (C-Z shortcut).
+- Window bounds persistence + theme ('lumina').
+- Drafts/blobs storage (key-value + binary blobs).
+- synCodeStorage namespaces (revisioned storage per namespace).
+- Plugin system (register/enable/disable plugins stored in config).
+- Skill system (register skill with content+files, list/get/get-files).
+- Machines service (local + remote machine registry).
+
+## 5. Inside features/capabilities a harness needs (expanded checklist)
+
+1. Multi-harness detection & parsing (≥ Cline, Codex, Copilot, Cursor, OpenCode, Windsurf, Continue, Zed, Roo, Aider, Gemini, Pi, T3 Code, Claude Code).
+2. Common Session/Message schema + normalisation (roles, timestamps, tool calls, reasoning parts).
+3. Full-text search over archived sessions (ranked results; FTS5 preferred, LIKE/BM25 acceptable minimum).
+4. Incremental indexing (skip unchanged files via fingerprinting).
+5. Secret redaction at index time (originals untouched; multiple patterns: GitHub tokens, AWS keys, API keys, bearer tokens, passwords, PEM keys).
+6. DB health monitoring + corrupt backup (.bak) + rebuild from archives (never auto-delete).
+7. Per-harness enable/disable + source add/remove.
+8. Live-agent session hosting (bus/db/store/execution/inbox) + tool runtime + permission rulesets + agent modes + interrupt.
+9. MCP client + server (local + remote/OAuth) + feature flag gating.
+10. Model provider/model management + keys + toggle + completion routing + models.dev metadata.
+11. Brain/memory vault with read/write/reflect/meditate/ruminate/plan/review + path containment + serial tags.
+12. fs.watch-based rebuild of brain/index on change (debounced).
+13. IPC (main↔renderer) + CLI + MCP API + HTTP API surface.
+14. Config persistence (providers, models, projects, harness settings, tool limits, drafts, storage, plugins).
+15. Health/status reporting (indexed count, skipped, dbHealth, sources, services).
+16. Read-only ingestion of archived harnesses (never write into foreign harness data).
+17. Error isolation per source (one unreadable DB/session must not kill indexing).
+18. Session context retrieval (get_session/get_context) for rehydration.
+19. Session creation for new conversations (addSession) + interrupt tracking.
+20. Deterministic build/branch/commit discipline (branch per feature, conventional commits).
+21. Extensibility: plugin system, skill system, drafts/blobs, storage namespaces.
+22. Machines service (local + remote machine registry, online/paired/os/arch).
+23. Single-instance lock + window bounds persistence + theme.
+24. Drive autodetection.
+25. Non-session file filtering + oversized file guard (200MB) + excluded paths.
+
+## 6. Reference implementations cited
+
+- OpenCode (`opencode-research/opencode`): `packages/core/src/session/session.ts` (session host: bus/db/store/execution/inbox), `packages/core/src/mcp/{index,client,connection,stdio,pool}.ts` (MCP client), `packages/core/src/tool/runtime.ts` (tool runtime), AGENTS.md (architecture rules), opencode.ai/docs/agents + /docs/mcp-servers.
+- Syn (under evaluation): `main.ts`, `mcp-server.ts`, `packages/core/index.ts`, `packages/adapters/{registry,base,opencode,codex}.ts`, `packages/core/brainmaxxing.ts`, `packages/core/db-compat.ts`, `src/syn-code`, plus deep third-pass discovery areas listed below.
+
+## 7. Syn-specific depth discovered (third pass)
+
+### 7.1 Dual-mode UI: Syn Code + Syn Brain (docs/SYN-BRAIN-UI-SPEC.md)
+- Two UI modes: **Syn Code** (coding/agent interface) and **Syn Brain** (memory vault UI), toggleable between modes.
+- **Brain Vault UI**: vault file tree, index with wikilinks (`[[section/file-name]]` links), sessions list, force-directed graph view of brain files.
+- **Sessions UI**: scans sessions from all harness clients (Cline, Codex, Copilot, OpenCode, Cursor, Windsurf, Continue, Zed, Roo, Aider, Gemini, Pi, T3 Code, Claude Code).
+- **Theme system**: obsidian / aether / lumina; custom scrollbars; per-mode styling.
+- Architecture: preload.ts (contextBridge) → main.ts (IPC handlers) → packages/core (IndexingEngine, brainmaxxing).
+- Security gate G1: path containment for brain vault paths (rejects absolute paths, traversal `..`, mixed separators, symlink escapes via realpath).
+- Build/test commands documented: `tsc --noEmit`, `eslint --max-warnings 0`, `esbuild` bundle, `copy-assets`, `electron .`.
+
+### 7.2 OpenCode port tracking (docs/openfork-port-status.md)
+- 7 phases tracked; all done/dropped. Branch `feature/syn-code-port`.
+- **176 files copied** from OpenCode desktop to `src/syn-code/src/`; rebrand `opencode`→`syn-code`; drop Effect dependency; single window; single-instance lock.
+- Preload `synAPI` bridge; renderer ported with SolidJS; esbuild bundling.
+- **36 integration tests pass, 17 QA tests pass** (per port status doc).
+- This gives Syn deterministic build evidence (esbuild → copy-assets → electron .), version 1.1.0, electron-builder config.
+
+### 7.3 Typ3 native text editor (skills/typ3/skill.md)
+- Skill-defined native text editor with IPC methods: `typ3_read`, `typ3_write`, `typ3_create`, `typ3_open_file`, `typ3_list_tabs`, `typ3_switch_tab`, `typ3_close_tab`, `typ3_get_active_file`.
+- ~35 file formats supported; `Ctrl+3` shortcut; cross-mode integration (Syn Code + Syn Brain).
+- Represents an in-harness editor capability beyond archive/search.
+
+### 7.4 Model snapshot (scripts/update-models-snapshot.ts)
+- Fetches `https://models.opencode.ai/experimental/v2.0/api.json?type=chat` into `src/models-snapshot.json` (keyed by `providerId:modelId → {context}`).
+- main.ts `loadModelsSnapshot()` reads from `src/models-snapshot.json`; `runModelsSnapshotRefresh()` runs `npx tsx scripts/update-models-snapshot.ts` in background on startup (never blocks).
+- `snapshotContextFor()` converts raw context tokens to "k" display units; falls back to provider API fields only if not in snapshot; never fabricates context.
+- models.dev fetch (`initModelsDev`) provides enriched metadata (reasoning, tool_call, temperature, knowledge, release_date, open_weights, modalities, limitOutput).
+
+### 7.5 Build pipeline (scripts/build-syn-code.mjs)
+- esbuild bundles `renderer/app.ts` → `dist/renderer/app.js` (IIFE) and `renderer/syn-code-entry.ts` → `dist/renderer/syn-code-entry.js` (ESM).
+- Copy-assets step; Electron `electron .` for dev run; `tsc --noEmit` + `eslint --max-warnings 0` gates.
+
+### 7.6 Preload SynAPI full interface (preload.ts)
+- ~80 IPC methods exposed via `contextBridge` as `synAPI` (with `locateAPI` alias for backward compat).
+- `window.electron` bridge for `syn-code-app.ts` (SolidJS harness UI): session list/read/create/delete, window controls, provider/model/project CRUD, brain read/write/list/nextSerial/rename/delete/import/setDir, mcp register/connect/disconnect/list/get/resources/events, skill register/list/get/get-files, machine list/get, draft get/set/delete/blob put/get, storage items/update/clear, plugin register/enable/disable, server start/stop, HTTP invoke, chat, service-discover, ensure-service, import-opencode-sessions, SynWindow minimize/maximize/show/close.
+- Namespace groups: typ3*, session-interrupt, skill, machine, subagent, plugin, server, HTTP invoke, drafts/blobs, storage namespaces, providers/models/projects.
+
+### 7.7 reindex.ts (standalone indexing script)
+- Indexes `C:` and `K:` drive harness directories: `.cline`, `.codex`, `.copilot`, `.cursor`, `.pi`, `.t3`, `opencode`, `.claude`.
+- Output DB: `C:\Users\luizy\AppData\Roaming\locate\locate-index.db`.
+- Demonstrates multi-drive, multi-harness automated ingestion beyond interactive UI.
+
+### 7.8 bootstrap.ts / wrapper.ts (Electron module loading)
+- Patch `require('electron')` to use Electron's built-in modules instead of the npm `electron` package (since Electron version is running, not the dev dependency).
+- Ensures correct module resolution in packaged/dev Electron contexts.
+
+### 7.9 Validation gates G1–G10 (SYN-BRAIN-UI-SPEC.md)
+- G1: Brain vault path containment (no traversal, no symlink escape).
+- G2: Archive preservation (no source-archive deletion; index-only removal).
+- G3–G10: build/test/UI/security/validation gates covering lint clean, tsc clean, esbuild bundle, copy-assets, electron launch, theme switching, mode toggle, graph view render, session list load, brain index rebuild.
+
+---
+
+# Secction:Analisis
+
+Method: Syn is analysed repeatedly against the `Secction:Research` checklist. Every condition Syn does NOT fully match is logged as a discrete entry below. Analysis is repeated until no remaining discrepancy lacks an entry. Previous entries re-verified against deep second-pass findings; entries corrected where Syn actually implements the capability (notably A3 — MCP client is present).
+
+## Analysis pass 1 — against infrastructure/architecture checklist
+
+Entry A1 — No full live agent session host / tool runtime / permission rulesets (archive-mode only).
+- Research requires: per-session bus/db/store/execution/inbox; tool schema validation; sandboxed/PTY execution; permission rulesets; agent modes (primary/subagent/all); interrupt.
+- Syn: Has partial session-host adjacency — `synSessions` map + `session:create`/`session:interrupt`/`session:list` IPC (interrupt tracking), `addSession()` for new conversations, Syn tool registry (OpenAI-compatible schema + execute), feature flags. BUT no full agent execution loop (plan→tools→observe→repeat), no PTY/shell execution, no permission ruleset engine (only feature flags: machines/full_codemode/mcp), no agent modes (primary/subagent/all).
+- Discrepancy: Syn lacks the live-agent harness runtime; it indexes archives and provides session-adjacent IPC, but does not run live coding-agent turns. (Retained from pass 1; still valid.)
+
+Entry A2 — Model management is config + metadata + fetch; no live completion routing.
+- Research requires: provider registry, model-list fetch, credential vault, active/inactive toggle, completion routing to live provider APIs.
+- Syn: main.ts has synCodeProviders/Models/Projects config + IPC (providers:get/set, models:fetch, model:toggle, projects:get/set/delete), `initModelsDev` fetches `https://models.dev/models.json`, `@opencode-ai/models ^0.0.156`, SynCodeProvider/SynCodeModel metadata (toolEnabled/toolLimits/toolConfigs), curated models snapshot (`src/models-snapshot.json`) + refresh script (`scripts/update-models-snapshot.ts` fetching `https://models.opencode.ai/experimental/v2.0/api.json?type=chat`). `fetchProviderModels()` calls provider models APIs with per-provider auth headers (NVIDIA-API-KEY, x-api-key, x-goog-api-key, Bearer). `providerBaseUrl()` maps 25+ provider types to base URLs.
+- This is substantial model-management infrastructure — config persistence, fetch, metadata enrichment, snapshot curation, per-provider auth, base URL mapping. BUT no actual completion/provider invocation client (no routing of chat/completion requests to live model APIs; chat falls back to `brain:plan` when no provider/model selected).
+- Discrepancy: model management is configuration + metadata + fetch, but not a live completion/runtime layer. (Strengthened from pass 2 — infrastructure is now well-evidenced, gap remains only in live routing.)
+
+Entry A3 — CORRECTED: Syn HAS an MCP client (was previously logged as "server only").
+- Research requires: harness acting as MCP client to stdio/SSE/Streamable-HTTP servers, connection pool, OAuth for remote MCP.
+- Syn: main.ts imports `@modelcontextprotocol/sdk` (Client, StdioClientTransport, StreamableHTTPClientTransport) as MCP_CLIENT_MODULE/MCP_STDIO_MODULE/MCP_STREAMABLE_MODULE, dynamically imported via `ensureMcpModules()`. Implements `synMcpRegister`/`synMcpUnregister`/`synMcpList`/`synMcpGet`/`synMcpConnect`/`synMcpDisconnect`/`synMcpListResources`/`synMcpReadResource`/`synMcpListEvents`. Feature flag `mcp` gates client tools. MCP server also present (mcp-server.ts syn_* tools).
+- Discrepancy: NONE for client+server presence. Remote MCP OAuth not confirmed (no OAuth flow seen). Logged as minor entry A3b below.
+
+Entry A3b (minor) — Remote MCP OAuth not confirmed.
+- Research requires: OAuth for remote MCP connections.
+- Syn: MCP client supports stdio/http/sse transports; no OAuth flow or remote-MCP credential handling observed in main.ts or mcp-server.ts.
+- Discrepancy: remote MCP OAuth not confirmed (logged A3b).
+
+Entry A4 — No built-in shell/PTY or sandboxed command execution.
+- Research requires: PTY/shell tool execution for agents.
+- Syn: Syn tool registry executes tools in Electron main process with direct Node.js fs/path access; no PTY/shell tool, no sandbox, no `chrome-remote-interface`-based terminal execution confirmed as a tool (chrome-remote-interface is a dependency but its use as a PTY is not confirmed).
+- Discrepancy: missing PTY/shell sandboxed execution. (Retained.)
+
+Entry A5 — Multi-harness adapters present (~14) but for archive parsing only; no per-harness live-session hosting.
+- Research requires: per-harness parse + (for live harnesses) session hosting.
+- Syn: AdapterRegistry + detectHarness (dir-name based) + per-harness validators + ~14 adapters (Cline, Codex, Copilot, OpenCode, etc.) for archived parsing. No live session hosting per harness.
+- Discrepancy: adapters serve archive indexing, not live agent hosting (covered by A1). (Retained.)
+
+## Analysis pass 2 — against indexing/database checklist
+
+Entry B1 — Secret redaction present (Phase 8) ✓ matches.
+- Syn: `redactSecrets` at index time, 7 patterns (GitHub tokens, AWS keys, API keys, bearer tokens, passwords, PEM keys), originals never modified. Matches research.
+
+Entry B2 — DB health gates present ✓ matches.
+- Syn: `dbHealth` state machine (healthy/corrupt/rebuilding), `rebuild(preserveCorrupt)` backs up corrupt DB as `.bak-*`, never auto-delete. Matches research.
+
+Entry B3 — Incremental indexing present ✓ matches.
+- Syn: `addSource` skips unchanged files (fingerprint sha256 of path|size|mtimeMs), `incrementalIndex()` re-indexes changed sources in batches with yield. Matches research.
+
+Entry B4 — Full-text/BM25-style search present (LIKE ranking) ✓ partial match.
+- Syn: BM25-style LIKE ranking over sessions/messages. No explicit FTS5 (sql.js lacks FTS5), no faceted filtering confirmed.
+- Discrepancy (minor): search ranking is basic LIKE/BM25-style; no FTS5/facets confirmed. (Retained as B4.)
+
+Entry B5 — Read-only ingestion of foreign harness data ✓ matches.
+- Syn: adapters open DBs readonly (`readonly: true`), never write into foreign harness directories. Matches research.
+
+Entry B6 — Error isolation per source ✓ partial match.
+- Syn: opencode/codex adapters wrap DB open/parse in try/catch, skip unreadable databases; `extractTextFromSqlite` skips unreadable tables. Matches research (error isolation).
+- No new discrepancy.
+
+Entry B7 — fs.watch debounced brain/index rebuild ✓ matches.
+- Syn: `watchBrainIndex` uses fs.watch(recursive) + debounce timer, skips index.md self-trigger. Matches research.
+
+Entry B8 — Non-session file filtering + oversized guard + excluded paths ✓ matches.
+- Syn: `isNonSessionFile` filter (numeric-only, known non-session names), `MAX_INDEX_FILE_SIZE` 200MB guard, `excludedPaths` with separator-aware descendant matching. Matches research.
+
+Entry B9 — `addSession()` for new conversations ✓ matches.
+- Syn: IndexingEngine.addSession creates new sessions (session_id, title, harness, source_path, file_path, project_id, initialMessages) with content hash + file hash. Matches research (session creation for new conversations).
+
+## Analysis pass 3 — against API/interface checklist
+
+Entry C1 — IPC surface present ✓ matches (very extensive).
+- Syn: config get/set, db:health, db:rebuild, harness add/remove/list/settings/autodetect, source:index/indexAll/incrementalIndex, session:list/listAll/read/search/getContext/delete/deleteFile/create, providers/models/projects CRUD, models:fetch, model:toggle, SynWindow controls, dialog:openFolder, brain:* (14 handlers incl. nextSerial/rename/delete/import/setDir), mcp:* (10 handlers), skill:* (6 handlers), machine:* (2 handlers), draft:* (6 handlers), storage:* (3 handlers), plugin:* (3 handlers), server-start/stop, http-invoke, chat, import-opencode-sessions, service-discover, ensure-service. Matches research.
+
+Entry C2 — MCP server + client present ✓ matches.
+- Syn: mcp-server.ts (syn_* tools incl. syn_meditate/syn_ruminate/syn_plan/syn_review) + main.ts MCP client service. Matches research (both sides). Remote OAuth gap is A3b.
+
+Entry C3 — Brain/memory vault present ✓ matches (deep implementation).
+- Syn: brainmaxxing brain/ + rebuildIndex + brainRead/Write/List/Rename/Delete/Import/SetDir + reflect/meditate/ruminate/plan/review + path containment G1 + serial tags (#000000-#999999). MCP tools: syn_read_brain/write_brain/reflect/meditate/ruminate/plan/review. Matches research.
+
+Entry C4 — CLI present (ported from OpenCode, branch `feature/syn-code-port`).
+- Research recommends a CLI for headless/scriptable use.
+- Syn: `src/syn-code/cli/` exists with 123 files: commands (`commands.ts`), handlers (machine add/list/remove, mcp add/list/logout/resolve, plugin add/check/inventory/list/remove/update, service get/restart/set/start/status/stop/unset, session delete/export/import/list, models, auth login/logout/switch, run, serve, reload, stats, etc.), ACP client/session/tool/capability modules, config/schema/migrate, standalone/run/ui/run-time modules, framework flag/runtime/spec.
+- Discrepancy: NONE for CLI presence. CLI is present and well-implemented. Entry C4 is resolved as a match (retained for historical record only).
+
+Entry C4b (minor) — CLI not wired as Syn headless entry point confirmed.
+- The CLI exists but whether it's wired into the Electron app as a headless/scriptable entry point (vs. standalone `syn-code` CLI) is not confirmed from explored files. `package.json` has no `bin` field.
+- Discrepancy (minor): CLI integration as Syn headless entry point not confirmed. (Logged as C4b.)
+
+Entry C5 — HTTP API invoke present (localhost-only surface) ✓ matches.
+- Syn: `syn-code:http-invoke` maps routes (/api/syn-code/session, /harness, /config, /chat) to internal handlers; no standalone HTTP port needed. Matches research.
+
+Entry C6 — Extensibility (plugins, skills, drafts/blobs, storage) ✓ matches.
+- Syn: syn-code plugin system (register/enable/disable, stored in synCodePlugins), skill system (register with content+files), drafts/blobs (key-value + binary blobs), synCodeStorage namespaces (revisioned). Matches research.
+
+Entry C7 — Machines service present ✓ matches.
+- Syn: synMachineRegister/List/Get, local machine registered (id:'local', online:true, paired:true, os:process.platform, arch:process.arch). Matches research.
+
+Entry C8 — Single-instance lock, window bounds persistence, theme ✓ matches (observed in main.ts).
+- Syn: single-instance lock, drive autodetect C-Z, windowBounds persistence, theme 'lumina'. Matches research.
+
+## Analysis pass 4 — against features/capabilities checklist (1–25)
+
+| # | Capability | Syn status | Discrepancy? |
+|---|------|---|---|
+| 1 | Multi-harness detection/parsing (~14) | Present (registry + adapters) | No |
+| 2 | Common Session/Message schema | Present (base.ts SessionData/Message) | No |
+| 3 | Full-text search over sessions | Present (LIKE/BM25-style) | Minor (B4) |
+| 4 | Incremental indexing | Present (fingerprint-based) | No |
+| 5 | Secret redaction at index time | Present (Phase 8, 7 patterns) | No |
+| 6 | DB health + corrupt backup + rebuild | Present | No |
+| 7 | Per-harness enable/disable + add/remove | Present (harness settings IPC) | No |
+| 8 | Live-agent session hosting + tool runtime + permissions | Partial (session-adjacent IPC only; no execution loop/PTY/ruleset) | Yes (A1) |
+| 9 | MCP client + server | Present (both) | Minor remote OAuth (A3b) |
+| 10 | Model provider/model management | Config + metadata + fetch; no live routing | Yes (A2) |
+| 11 | Brain/memory vault read/write/reflect/meditate/ruminate/plan/review | Present (deep) | No |
+| 12 | fs.watch debounced brain/index rebuild | Present | No |
+| 13 | IPC + CLI + MCP API + HTTP API | IPC + MCP + HTTP + CLI present | Minor CLI integration (C4b) |
+| 14 | Config persistence (providers/models/projects/harness/tool limits/drafts/storage/plugins) | Present | No |
+| 15 | Health/status reporting | Present (syn_status, db:health, service-discover) | No |
+| 16 | Read-only foreign-harness ingestion | Present | No |
+| 17 | Error isolation per source | Present (partial) | No |
+| 18 | Session context rehydration (get_session/get_context) | Present (MCP + IPC) | No |
+| 19 | Session creation + interrupt tracking | Present (addSession, session:create/interrupt/list) | No |
+| 20 | Deterministic build/branch/commit discipline | Evidenced (feature/syn-code-port branch, esbuild build pipeline) | No (D1 resolved; minor D1b) |
+| 21 | Extensibility (plugins, skills, drafts/blobs, storage namespaces) | Present | No |
+| 22 | Machines service (local + remote registry) | Present (local registered; remote not confirmed) | No (local matches; remote is a nice-to-have) |
+| 23 | Single-instance lock + window bounds + theme | Present | No |
+| 24 | Drive autodetection | Present (C-Z) | No |
+| 25 | Non-session file filtering + oversized guard + excluded paths | Present | No |
+
+Entry D1 — Build/branch/commit discipline evidenced (OpenCode port tracking).
+- Research: branch per feature, conventional commits, deterministic builds.
+- Syn: docs/openfork-port-status.md documents branch `feature/syn-code-port`, 7 phases (all done/dropped), 176 files copied from OpenCode desktop to `src/syn-code/src/`, rebrand `opencode`→`syn-code`, drop Effect dependency, single window, single-instance lock, preload `synAPI` bridge, SolidJS renderer, esbuild bundling, copy-assets, `electron .` dev run. `scripts/build-syn-code.mjs` provides deterministic esbuild bundling. `package.json` version 1.1.0, electron-builder config. electron ^31.
+- Discrepancy: NONE for build/branch/commit discipline — evidenced via OpenCode port tracking docs. D1 is resolved as a match (retained for historical record).
+
+Entry D1b (minor) — Conventional commits / release conventions not confirmed in source.
+- Branch-per-feature and deterministic builds are evidenced (feature/syn-code-port branch, esbuild build pipeline). But conventional-commit message conventions, changelog automation, or release tooling were not found in explored files.
+- Discrepancy (minor): commit message conventions and release process not confirmed. (Logged as D1b.)
+
+## Analysis pass 5 — re-scan for any unlogged discrepancy
+
+Re-checking all research conditions against Syn (third-pass depth):
+- Infrastructure/architecture: gaps A1, A2, A3b, A4, A5 logged.
+- Indexing/database: B1–B9 logged (B4 minor).
+- API/interface: C1–C8 logged (C4 resolved as match; C4b minor logged).
+- Features 1–25: all accounted; gaps A1, A2, A3b, A4 logged; B4 minor logged; C4b minor logged; D1 resolved (match), D1b minor logged.
+- Third-pass additions (dual-mode UI, Typ3 editor, model snapshot, build pipeline, validation gates, preload SynAPI, reindex, bootstrap/wrapper) are all matches — extra capabilities beyond research requirements, no discrepancies.
+- No new unlogged discrepancies found.
+
+## Analysis pass 6 — final confirmation (no unlogged discrepancy remains)
+
+Confirmed matches (no discrepancy): capabilities 1, 2, 4, 5, 6, 7, 9 (client+server), 11, 12, 13 (IPC+CLI+MCP+HTTP), 14, 15, 16, 17, 18, 19, 20 (build evidenced), 21, 22 (local), 23, 24, 25.
+Logged discrepancies: A1 (live agent runtime), A2 (no live model routing), A3b (remote MCP OAuth unconfirmed), A4 (no PTY/shell sandbox), B4 (minor — LIKE only, no FTS5/facets), C4b (minor — CLI integration not confirmed), D1b (minor — conventional commits/release not confirmed).
+All discrepancies identified during repeated deep analysis now have an entry in Secction:Analisis. No unlogged discrepancy remains.
+
+## Conclusion of Secction:Analisis
+
+Syn is a substantial, deep archive-mode harness with significant live-adjacent capabilities. Third-pass findings reveal Syn implements far more than earlier captures: dual-mode Syn Code + Syn Brain UI, full OpenCode port (176 files, feature/syn-code-port branch), Typ3 native text editor, model snapshot curation from models.opencode.ai, deterministic esbuild build pipeline, validation gates G1–G10, preload SynAPI (~80 IPC methods), standalone reindex script, Electron module patching, CLI (123 files ported from OpenCode), MCP client + server, models.dev integration, rich provider/model metadata, brain meditate/ruminate/plan/review commands, session creation + interrupt tracking, tool registry with feature flags, plugin/skill systems, machines service, HTTP API invoke, chat via brain:plan or provider, drafts/blobs, storage namespaces, single-instance lock, drive autodetect (C-Z), window bounds persistence, theme, non-session filtering, oversized-file guard, excluded paths.
+
+The genuine gaps versus a full functional/reliable harness (per research) are:
+- **A1:** No full live agent session host / tool runtime / permission rulesets / agent execution loop / PTY-sandboxed execution (Syn is archive-mode with session-adjacent IPC, not a live agent runner).
+- **A2:** Model management is config + metadata + fetch (models.dev + models.opencode.ai snapshot); no live completion/provider invocation routing.
+- **A3b (minor):** Remote MCP OAuth not confirmed (client supports stdio/http/sse; no OAuth flow observed).
+- **A4:** No built-in PTY/shell sandboxed command execution.
+- **C4b (minor):** CLI present (ported from OpenCode) but integration as Syn headless entry point not confirmed (no `bin` field, no CLI invocation path in Electron app).
+- **D1b (minor):** Build/branch/commit discipline evidenced (feature/syn-code-port branch, esbuild pipeline), but conventional-commit message conventions and release conventions not confirmed.
+- **B4 (minor):** Basic LIKE/BM25 search; no confirmed FTS5/facets.
+
+All discrepancies identified during repeated deep analysis now have an entry in Secction:Analisis. No unlogged discrepancy remains.
+
+---
+
+# End of EVAL.mb

@@ -193,23 +193,34 @@ fs.appendFileSync('renderer/style.css', `
 /* ── Theme Switcher ── */
 .syn-harness-theme-switcher {
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 8px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 4px;
+  padding: 6px;
+}
+
+.syn-harness-theme-switcher-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
 }
 
 .syn-harness-theme-tab {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 4px 6px;
   border-radius: 8px;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-muted);
   transition: all 0.2s;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  width: 100%;
 }
 .syn-harness-theme-tab:hover { color: var(--text); background: var(--bg-elevated); }
 .syn-harness-theme-tab-active {

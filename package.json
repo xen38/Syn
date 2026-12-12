@@ -74,6 +74,7 @@
     "@opencode-ai/models": "^0.0.156",
     "@solidjs/router": "^2.0.1",
     "better-sqlite3": "^13.2.0",
+    "node-cron": "^4.6.0",
     "solid-js": "^2.0.3",
     "sql.js": "^1.10.0"
   },

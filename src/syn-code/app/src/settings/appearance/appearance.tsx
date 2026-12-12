@@ -1,5 +1,7 @@
-﻿import { Component, Show } from "solid-js"
+﻿import { Component, For, Show, createMemo } from "solid-js"
 import { Select } from "@syn/ui/select"
+import { Switch } from "@syn/ui/switch"
+import { Icon } from "@syn/ui/icon"
 import { TextInput } from "@syn/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ExternalLink } from "@/runtime/platform/external-link"
@@ -7,8 +9,6 @@ import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
 import "@/settings/settings.css"
-
-const schemeOptions: ("system" | "light" | "dark")[] = ["system", "light", "dark"]
 
 const reduceMotionOptions = [
   { value: "system" as const, label: "settings.appearance.row.reduceMotion.system" as const },
@@ -73,6 +73,12 @@ export const SettingsAppearance: Component = () => {
   const language = useLanguage()
   const appearance = createAppearanceSettingsController()
 
+  const themeRows = createMemo(() => {
+    const options = appearance.theme.options()
+    const half = Math.ceil(options.length / 2)
+    return [options.slice(0, half), options.slice(half)] as { id: string; name: string }[][]
+  })
+
   return (
     <>
       <div class="settings-tab-header">
@@ -91,21 +97,17 @@ export const SettingsAppearance: Component = () => {
               title={language.t("settings.general.row.colorScheme.title")}
               description={language.t("settings.general.row.colorScheme.description")}
             >
-              <Select
-                data-action="settings-color-scheme"
-                options={schemeOptions}
-                current={schemeOptions.find((option) => option === appearance.scheme.current())}
-                placement="bottom-end"
-                gutter={6}
-                label={(option) => {
-                  if (option === "system") return language.t("theme.scheme.system")
-
-                  if (option === "light") return language.t("theme.scheme.light")
-
-                  return language.t("theme.scheme.dark")
-                }}
-                onSelect={(option) => option && appearance.scheme.select(option)}
-              />
+              <div class="flex items-center gap-2">
+                <Switch
+                  data-action="settings-color-scheme"
+                  checked={appearance.scheme.current() === "dark"}
+                  onChange={(checked) => appearance.scheme.select(checked ? "dark" : "light")}
+                >
+                  {appearance.scheme.current() === "dark"
+                    ? language.t("theme.scheme.dark")
+                    : language.t("theme.scheme.light")}
+                </Switch>
+              </div>
             </SettingsRow>
 
             <SettingsRow
@@ -119,16 +121,43 @@ export const SettingsAppearance: Component = () => {
                 </>
               }
             >
-              <Select
-                data-action="settings-theme"
-                options={appearance.theme.options()}
-                current={appearance.theme.current()}
-                placement="bottom-end"
-                gutter={6}
-                value={(option) => option.id}
-                label={(option) => option.name}
-                onSelect={appearance.theme.select}
-              />
+              <div class="flex flex-col gap-2" data-action="settings-theme">
+                <For each={themeRows()}>
+                  {(row) => (
+                    <div class="flex gap-2">
+                      <For each={row}>
+                        {(option) => {
+                          const active = appearance.theme.current()?.id === option.id
+
+                          return (
+                            <label
+                              key={option.id}
+                              data-slot="theme-option"
+                              data-checked={active ? "" : undefined}
+                              class="flex items-center justify-center gap-2 px-3 py-1 rounded-md border border-v2-border-border-base bg-v2-background-bg-base text-v2-text-text-base text-sm font-medium cursor-pointer select-none"
+                              class:border-v2-border-border-focus={active}
+                              style={active ? { borderColor: "var(--v2-border-border-focus)" } : undefined}
+                            >
+                              <input
+                                type="radio"
+                                name="settings-theme"
+                                value={option.id}
+                                checked={active}
+                                onChange={() => appearance.theme.select(option)}
+                                class="sr-only"
+                              />
+                              {option.name}
+                              <Show when={active}>
+                                <Icon name="check" size="small" />
+                              </Show>
+                            </label>
+                          )
+                        }}
+                      </For>
+                    </div>
+                  )}
+                </For>
+              </div>
             </SettingsRow>
 
             <FontSetting kind="ui" fonts={appearance.fonts} />

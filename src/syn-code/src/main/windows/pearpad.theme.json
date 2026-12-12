@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Pearpad Glass",
+  "id": "pearpad",
+  "light": {
+    "palette": {
+      "neutral": "#F2F2F7",
+      "ink": "#1C1C1E",
+      "primary": "#0A84FF",
+      "success": "#34C759",
+      "warning": "#FF9500",
+      "error": "#FF3B30",
+      "info": "#0A84FF",
+      "accent": "#A956FF",
+      "interactive": "#0A84FF"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#1C1C1E",
+      "ink": "#F2F2F7",
+      "primary": "#0A84FF",
+      "success": "#34C759",
+      "warning": "#FF9500",
+      "error": "#FF3B30",
+      "info": "#0A84FF",
+      "accent": "#A956FF",
+      "interactive": "#0A84FF"
+    }
+  }
+}

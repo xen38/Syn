@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "1984 Telescreen",
+  "id": "1984",
+  "light": {
+    "palette": {
+      "neutral": "#D8CEB5",
+      "ink": "#0B0B0B",
+      "primary": "#C81E1E",
+      "success": "#2D2E28",
+      "warning": "#B8AE96",
+      "error": "#C81E1E",
+      "info": "#C81E1E",
+      "accent": "#C81E1E",
+      "interactive": "#C81E1E"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#1A1A1A",
+      "ink": "#D8CEB5",
+      "primary": "#C81E1E",
+      "success": "#2D2E28",
+      "warning": "#B8AE96",
+      "error": "#C81E1E",
+      "info": "#C81E1E",
+      "accent": "#C81E1E",
+      "interactive": "#C81E1E"
+    }
+  }
+}

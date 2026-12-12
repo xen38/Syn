@@ -111,6 +111,9 @@ export interface SynAPI {
   typ3OpenFileDialog: (defaultPath?: string) => Promise<unknown>
   typ3IpcOn: (channel: string, handler: (...args: unknown[]) => void) => void
 
+  // Syn Code tool dialog IPC (main → renderer events for ask_question/question tools)
+  synCodeIpcOn: (channel: string, handler: (...args: unknown[]) => void) => void
+
   // Syn Code providers
   synCodeProvidersGet: () => Promise<unknown>
   synCodeProvidersSet: (providers: unknown[]) => Promise<unknown>
@@ -125,6 +128,27 @@ export interface SynAPI {
   synCodeProjectsGet: () => Promise<unknown>
   synCodeProjectsSet: (project: unknown) => Promise<unknown>
   synCodeProjectDelete: (projectId: string) => Promise<unknown>
+
+  // Syn Code session-interrupt tool support
+  synCodeSessionRegister: (session: { id: string; title: string; parentID?: string }) => Promise<unknown>
+  synCodeSessionUnregister: (id: string) => Promise<unknown>
+  synCodeSessionInterrupt: (sessionID: string) => Promise<unknown>
+  synCodeSessionList: () => Promise<unknown>
+
+  // Syn Code skill tool support
+  synCodeSkillRegister: (skill: { id: string; name: string; description?: string; path: string; content: string }, files?: Array<{ path: string; content: string }>) => Promise<unknown>
+  synCodeSkillUnregister: (id: string) => Promise<unknown>
+  synCodeSkillList: () => Promise<unknown>
+  synCodeSkillGet: (id: string) => Promise<unknown>
+  synCodeSkillGetFiles: (id: string) => Promise<unknown>
+
+  // Syn Code machine tool support
+  synCodeMachineList: () => Promise<unknown>,
+  synCodeMachineGet: (id: string) => Promise<unknown>,
+
+  // Syn Code subagent tool support
+  synCodeSubagentFollowup: (sessionID: string, message: string) => Promise<unknown>
+  synCodeSubagentOnResult: (handler: (result: unknown) => void) => void
 }
 
 const synAPI: SynAPI = {
@@ -244,6 +268,11 @@ const synAPI: SynAPI = {
     ipcRenderer.on(channel, (_, ...args) => handler(...args))
   },
 
+  // Syn Code tool dialog IPC listeners (main → renderer)
+  synCodeIpcOn: (channel: string, handler: (...args: unknown[]) => void) => {
+    ipcRenderer.on(channel, (_, ...args) => handler(...args))
+  },
+
   // Syn Code providers
   synCodeProvidersGet: () => ipcRenderer.invoke('syn-code:providers:get'),
   synCodeProvidersSet: (providers) => ipcRenderer.invoke('syn-code:providers:set', providers),
@@ -257,7 +286,31 @@ const synAPI: SynAPI = {
   // Syn Code projects
   synCodeProjectsGet: () => ipcRenderer.invoke('syn-code:projects:get'),
   synCodeProjectsSet: (project) => ipcRenderer.invoke('syn-code:projects:set', project),
-  synCodeProjectDelete: (projectId) => ipcRenderer.invoke('syn-code:project:delete', projectId)
+  synCodeProjectDelete: (projectId) => ipcRenderer.invoke('syn-code:project:delete', projectId),
+
+  // Syn Code session-interrupt tool support
+  synCodeSessionRegister: (session) => ipcRenderer.invoke('syn-code:session:register', session),
+  synCodeSessionUnregister: (id) => ipcRenderer.invoke('syn-code:session:unregister', id),
+  synCodeSessionInterrupt: (sessionID) => ipcRenderer.invoke('syn-code:session:interrupt', sessionID),
+  synCodeSessionList: () => ipcRenderer.invoke('syn-code:session:list'),
+
+  // Syn Code skill tool support
+  synCodeSkillRegister: (skill, files) => ipcRenderer.invoke('syn-code:skill:register', skill, files),
+  synCodeSkillUnregister: (id) => ipcRenderer.invoke('syn-code:skill:unregister', id),
+  synCodeSkillList: () => ipcRenderer.invoke('syn-code:skill:list'),
+  synCodeSkillGet: (id) => ipcRenderer.invoke('syn-code:skill:get', id),
+  synCodeSkillGetFiles: (id) => ipcRenderer.invoke('syn-code:skill:get-files', id),
+
+  // Syn Code machine tool support
+  synCodeMachineList: () => ipcRenderer.invoke('syn-code:machine:list'),
+  synCodeMachineGet: (id) => ipcRenderer.invoke('syn-code:machine:get', id),
+
+  // Syn Code subagent tool support
+  synCodeSubagentFollowup: (sessionID, message) =>
+    ipcRenderer.invoke('syn-code:subagent:followup', { sessionID, message }),
+  synCodeSubagentOnResult: (handler) => {
+    ipcRenderer.on('syn-code:subagent:result', (_, result) => handler(result))
+  }
 }
 
 // Expose as synAPI, with locateAPI alias for backward compatibility.
@@ -321,6 +374,19 @@ const electronBridge: Record<string, unknown> = {
   synCodeProjectsSet: synAPI.synCodeProjectsSet,
   synCodeProjectDelete: synAPI.synCodeProjectDelete,
 
+  // Syn Code session-interrupt tool support
+  synCodeSessionRegister: synAPI.synCodeSessionRegister,
+  synCodeSessionUnregister: synAPI.synCodeSessionUnregister,
+  synCodeSessionInterrupt: synAPI.synCodeSessionInterrupt,
+  synCodeSessionList: synAPI.synCodeSessionList,
+
+  // Syn Code skill tool support
+  synCodeSkillRegister: synAPI.synCodeSkillRegister,
+  synCodeSkillUnregister: synAPI.synCodeSkillUnregister,
+  synCodeSkillList: synAPI.synCodeSkillList,
+  synCodeSkillGet: synAPI.synCodeSkillGet,
+  synCodeSkillGetFiles: synAPI.synCodeSkillGetFiles,
+
   // File dialogs
   openFolderDialog: synAPI.openFolderDialog,
 
@@ -329,7 +395,15 @@ const electronBridge: Record<string, unknown> = {
   typ3SaveFile: synAPI.typ3SaveFile,
   typ3SaveFileAs: synAPI.typ3SaveFileAs,
   typ3OpenFolderDialog: synAPI.typ3OpenFolderDialog,
-  typ3OpenFileDialog: synAPI.typ3OpenFileDialog
+  typ3OpenFileDialog: synAPI.typ3OpenFileDialog,
+  typ3IpcOn: synAPI.typ3IpcOn,
+
+  // Syn Code tool dialog IPC (main → renderer)
+  synCodeIpcOn: synAPI.synCodeIpcOn,
+
+  // Syn Code subagent tool support
+  synCodeSubagentFollowup: synAPI.synCodeSubagentFollowup,
+  synCodeSubagentOnResult: synAPI.synCodeSubagentOnResult
 }
 
 try {

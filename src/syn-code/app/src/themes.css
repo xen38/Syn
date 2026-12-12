@@ -1,0 +1,331 @@
+/* Theme-specific CSS variable overrides for the Syn showcase themes.
+   Activated by toggling `data-theme` on the document root (wired by the theme
+   system's active theme). --background-base drives the window background color
+   read by desktop-app.tsx; the remaining vars mirror the token set so each
+   theme paints its own surfaces without touching shared UI components. */
+
+/* ==========================================================================
+   Gasoline Gateway — iridescent cyan / magenta / gold / emerald on #06080D
+   ========================================================================== */
+[data-theme="gasoline"] {
+  --background-base: #06080D;
+  --v2-background-bg-base: #06080D;
+  --v2-background-bg-layer-01: #0A0F18;
+  --v2-background-bg-layer-02: #0E1522;
+  --v2-border-border-base: #06B6D4;
+  --v2-border-border-focus: #22D3EE;
+  --v2-border-border-muted: rgba(6, 182, 212, 0.3);
+  --v2-text-text-base: #F8FAFC;
+  --v2-text-text-muted: #94A3B8;
+  --v2-text-text-faint: #475569;
+  --v2-overlay-simple-overlay-hover: rgba(6, 182, 212, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(6, 182, 212, 0.2);
+  --v2-icon-icon-base: #06B6D4;
+  --v2-icon-icon-muted: #67E8F9;
+  --theme-accent: #06B6D4;
+  --theme-accent-2: #D946EF;
+  --theme-accent-3: #F59E0B;
+  --theme-success: #10B981;
+  --theme-text: #F8FAFC;
+}
+
+/* ==========================================================================
+   _cmd Port — phosphor green on #020402, sharp (0px radius) TUI look
+   ========================================================================== */
+[data-theme="cmdport"] {
+  --background-base: #020402;
+  --v2-background-bg-base: #020402;
+  --v2-background-bg-layer-01: #040804;
+  --v2-background-bg-layer-02: #060C06;
+  --v2-border-border-base: #00FF41;
+  --v2-border-border-focus: #39FF73;
+  --v2-border-border-muted: rgba(0, 255, 65, 0.3);
+  --v2-text-text-base: #00FF41;
+  --v2-text-text-muted: #33CC33;
+  --v2-text-text-faint: #1A661A;
+  --v2-overlay-simple-overlay-hover: rgba(0, 255, 65, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(0, 255, 65, 0.2);
+  --v2-icon-icon-base: #00FF41;
+  --v2-icon-icon-muted: #33FF66;
+  --theme-accent: #00FF41;
+  --theme-accent-2: #00FF41;
+  --theme-accent-3: #B8860B;
+  --theme-success: #00FF41;
+  --theme-text: #00FF41;
+}
+
+/* Sharp (0px radius) TUI look — override border radius for cmdport */
+[data-theme="cmdport"] *,
+[data-theme="cmdport"] *::before,
+[data-theme="cmdport"] *::after {
+  border-radius: 0 !important;
+}
+
+/* ==========================================================================
+   Cyberdeck
+   Light: yellow surfaces (#FCEE09), black text (#000000), neon-blue accents
+          (#00F0FF), red highlights (#FF003C)
+   Dark:  #09090E surfaces, yellow text (#FCEE09), purple (#9370DB) and pink
+          (#FF00FF) highlights
+   ========================================================================== */
+
+[data-theme="cyberdeck"][data-color-scheme="light"] {
+  --background-base: #FCEE09;
+  --v2-background-bg-base: #FCEE09;
+  --v2-background-bg-layer-01: #FFF16B;
+  --v2-background-bg-layer-02: #FFF9A8;
+  --v2-border-border-base: #FF003C;
+  --v2-border-border-focus: #FF5A5A;
+  --v2-border-border-muted: rgba(255, 0, 60, 0.3);
+  --v2-text-text-base: #000000;
+  --v2-text-text-muted: #4D4D4D;
+  --v2-text-text-faint: #999999;
+  --v2-overlay-simple-overlay-hover: rgba(255, 0, 60, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(255, 0, 60, 0.2);
+  --v2-icon-icon-base: #00F0FF;
+  --v2-icon-icon-muted: #66EEFF;
+  --theme-accent: #FF003C;
+  --theme-accent-2: #00F0FF;
+  --theme-accent-3: #FF003C;
+  --theme-success: #00F0FF;
+  --theme-text: #000000;
+}
+
+[data-theme="cyberdeck"][data-color-scheme="dark"] {
+  --background-base: #09090E;
+  --v2-background-bg-base: #09090E;
+  --v2-background-bg-layer-01: #0D0D14;
+  --v2-background-bg-layer-02: #11111A;
+  --v2-border-border-base: #9370DB;
+  --v2-border-border-focus: #B388FF;
+  --v2-border-border-muted: rgba(147, 112, 219, 0.3);
+  --v2-text-text-base: #FCEE09;
+  --v2-text-text-muted: #E6D84A;
+  --v2-text-text-faint: #8A8445;
+  --v2-overlay-simple-overlay-hover: rgba(147, 112, 219, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(255, 0, 255, 0.2);
+  --v2-icon-icon-base: #FCEE09;
+  --v2-icon-icon-muted: #B388FF;
+  --theme-accent: #FF00FF;
+  --theme-accent-2: #9370DB;
+  --theme-accent-3: #FF00FF;
+  --theme-success: #FF00FF;
+  --theme-text: #FCEE09;
+}
+
+/* Cyberdeck scanlines — subtle CRT scanline overlay (red tint light, purple/pink tint dark) */
+[data-theme="cyberdeck"][data-color-scheme="light"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: linear-gradient(
+      rgba(18, 16, 16, 0) 50%,
+      rgba(0, 0, 0, 0.06) 50%
+    ),
+    linear-gradient(90deg, rgba(255, 0, 60, 0.03), rgba(255, 0, 60, 0.015));
+  background-size: 100% 4px, 3px 100%;
+  pointer-events: none;
+}
+
+[data-theme="cyberdeck"][data-color-scheme="dark"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: linear-gradient(
+      rgba(18, 16, 16, 0) 50%,
+      rgba(0, 0, 0, 0.25) 50%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(147, 112, 219, 0.03),
+      rgba(255, 0, 255, 0.02),
+      rgba(147, 112, 219, 0.03)
+    );
+  background-size: 100% 4px, 3px 100%;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Pearpad Glass — Apple iOS-inspired glass & vibrancy on #F2F2F7
+   ========================================================================== */
+[data-theme="pearpad"] {
+  --background-base: #F2F2F7;
+  --v2-background-bg-base: #F2F2F7;
+  --v2-background-bg-layer-01: #FFFFFF;
+  --v2-background-bg-layer-02: #F7F7F8;
+  --v2-border-border-base: #0A84FF;
+  --v2-border-border-focus: #3296FF;
+  --v2-border-border-muted: rgba(10, 132, 255, 0.2);
+  --v2-text-text-base: #1C1C1E;
+  --v2-text-text-muted: #3A3A3C;
+  --v2-text-text-faint: #8E8E93;
+  --v2-overlay-simple-overlay-hover: rgba(10, 132, 255, 0.08);
+  --v2-overlay-simple-overlay-pressed: rgba(10, 132, 255, 0.15);
+  --v2-icon-icon-base: #0A84FF;
+  --v2-icon-icon-muted: #3A3A3C;
+  --theme-accent: #0A84FF;
+  --theme-accent-2: #A956FF;
+  --theme-accent-3: #F2F2F7;
+  --theme-success: #34C759;
+  --theme-text: #1C1C1E;
+}
+
+/* Pearpad Glass — glass surfaces with backdrop blur */
+[data-theme="pearpad"] [data-component="panel"],
+[data-theme="pearpad"] [data-slot="sheet"],
+[data-theme="pearpad"] [data-slot="dialog"],
+[data-theme="pearpad"] .bg-v2-background-bg-base {
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+}
+
+/* ==========================================================================
+   ANØN Hacker 2 — deep hacker culture, dark colourful, no green on #07070A
+   ========================================================================== */
+[data-theme="anon-2"] {
+  --background-base: #07070A;
+  --v2-background-bg-base: #07070A;
+  --v2-background-bg-layer-01: #0B0B10;
+  --v2-background-bg-layer-02: #0F0F16;
+  --v2-border-border-base: #D946EF;
+  --v2-border-border-focus: #F0ABFC;
+  --v2-border-border-muted: rgba(217, 70, 239, 0.3);
+  --v2-text-text-base: #F3F4FF;
+  --v2-text-text-muted: #A5B4FC;
+  --v2-text-text-faint: #4C4C6D;
+  --v2-overlay-simple-overlay-hover: rgba(217, 70, 239, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(217, 70, 239, 0.2);
+  --v2-icon-icon-base: #D946EF;
+  --v2-icon-icon-muted: #C084FC;
+  --theme-accent: #D946EF;
+  --theme-accent-2: #5B21B6;
+  --theme-accent-3: #FACC15;
+  --theme-success: #5B21B6;
+  --theme-text: #F3F4FF;
+}
+
+/* ==========================================================================
+   (AI) Neural HUD — super futuristic neural HUD on #05050A
+   ========================================================================== */
+[data-theme="ai"] {
+  --background-base: #05050A;
+  --v2-background-bg-base: #05050A;
+  --v2-background-bg-layer-01: #090912;
+  --v2-background-bg-layer-02: #0D0D18;
+  --v2-border-border-base: #3B82F6;
+  --v2-border-border-focus: #60A5FA;
+  --v2-border-border-muted: rgba(59, 130, 246, 0.3);
+  --v2-text-text-base: #F8FAFC;
+  --v2-text-text-muted: #94A3B8;
+  --v2-text-text-faint: #475569;
+  --v2-overlay-simple-overlay-hover: rgba(59, 130, 246, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(59, 130, 246, 0.2);
+  --v2-icon-icon-base: #3B82F6;
+  --v2-icon-icon-muted: #93C5FD;
+  --theme-accent: #3B82F6;
+  --theme-accent-2: #D946EF;
+  --theme-accent-3: #A855F7;
+  --theme-success: #10B981;
+  --theme-text: #F8FAFC;
+}
+
+/* ==========================================================================
+   1984 Telescreen — stark ink-black, aged newsprint, propaganda crimson
+   ========================================================================== */
+[data-theme="1984"] {
+  --background-base: #D8CEB5;
+  --v2-background-bg-base: #D8CEB5;
+  --v2-background-bg-layer-01: #E4DCC5;
+  --v2-background-bg-layer-02: #EFE8D2;
+  --v2-border-border-base: #C81E1E;
+  --v2-border-border-focus: #E53935;
+  --v2-border-border-muted: rgba(200, 30, 30, 0.3);
+  --v2-text-text-base: #0B0B0B;
+  --v2-text-text-muted: #3A352E;
+  --v2-text-text-faint: #6E6658;
+  --v2-overlay-simple-overlay-hover: rgba(200, 30, 30, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(200, 30, 30, 0.2);
+  --v2-icon-icon-base: #C81E1E;
+  --v2-icon-icon-muted: #8E2E2E;
+  --theme-accent: #C81E1E;
+  --theme-accent-2: #2D2E28;
+  --theme-accent-3: #B8AE96;
+  --theme-success: #2D2E28;
+  --theme-text: #0B0B0B;
+}
+
+/* 1984 Telescreen — CRT scanlines & vignette */
+[data-theme="1984"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: linear-gradient(
+    rgba(18, 16, 16, 0) 50%,
+    rgba(0, 0, 0, 0.08) 50%
+  ),
+  radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.15) 100%);
+  background-size: 100% 4px, 100% 100%;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Sakura Manga — washi blossom cream, sumi-ink charcoal, sakura pink
+   ========================================================================== */
+[data-theme="sakura"] {
+  --background-base: #FFF4F7;
+  --v2-background-bg-base: #FFF4F7;
+  --v2-background-bg-layer-01: #FFFFFF;
+  --v2-background-bg-layer-02: #FDF3F5;
+  --v2-border-border-base: #F43F5E;
+  --v2-border-border-focus: #FB7185;
+  --v2-border-border-muted: rgba(244, 63, 94, 0.2);
+  --v2-text-text-base: #1E1926;
+  --v2-text-text-muted: #4A3F48;
+  --v2-text-text-faint: #8E7E84;
+  --v2-overlay-simple-overlay-hover: rgba(244, 63, 94, 0.1);
+  --v2-overlay-simple-overlay-pressed: rgba(244, 63, 94, 0.2);
+  --v2-icon-icon-base: #F43F5E;
+  --v2-icon-icon-muted: #C0263D;
+  --theme-accent: #F43F5E;
+  --theme-accent-2: #4C1D95;
+  --theme-accent-3: #FDA4AF;
+  --theme-success: #34C759;
+  --theme-text: #1E1926;
+}
+
+/* ==========================================================================
+   Per-theme scrollbars
+   ========================================================================== */
+[data-theme] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+[data-theme] ::-webkit-scrollbar-track {
+  background: var(--v2-background-bg-base);
+}
+[data-theme] ::-webkit-scrollbar-thumb {
+  background: var(--theme-accent-2);
+  border: 2px solid var(--v2-background-bg-base);
+  border-radius: 6px;
+}
+[data-theme] ::-webkit-scrollbar-thumb:hover {
+  background: var(--theme-accent);
+}
+[data-theme="cmdport"] ::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  background: var(--theme-accent);
+}
+
+/* ==========================================================================
+   Focus ring per theme
+   ========================================================================== */
+[data-theme] :focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 2px;
+}

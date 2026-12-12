@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Aether Cockpit",
+  "id": "aether",
+  "light": {
+    "palette": {
+      "neutral": "#64748B",
+      "ink": "#0F172A",
+      "primary": "#FB923C",
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#EF4444",
+      "info": "#3B82F6",
+      "accent": "#F97316",
+      "interactive": "#FB923C"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#0F172A",
+      "ink": "#F8FAFC",
+      "primary": "#F97316",
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#EF4444",
+      "info": "#3B82F6",
+      "accent": "#FB923C",
+      "interactive": "#F97316"
+    }
+  }
+}

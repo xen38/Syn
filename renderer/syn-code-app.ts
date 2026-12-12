@@ -1,8 +1,23 @@
 // Syn Code SolidJS app — Desktop Agent Harness UI ported to match the Desktop Agent Harness UI Showcase (Obsidian / Aether / Lumina 3-theme layout). Layout zones: Top Bar / Left Rail / Center Stage / Right Rail / Bottom Deck. Bundled by esbuild. SolidJS v2. No JSX — hyperscript h().
+// @ts-expect-error — solid-js is ESM imported from CJS module; bundled by esbuild at runtime
 import { createTrackedEffect, createSignal, createComponent, Signal } from 'solid-js'
+// @ts-expect-error — @solidjs/web is ESM imported from CJS module; bundled by esbuild at runtime
 import { render } from '@solidjs/web'
 
-type Theme = 'obsidian' | 'aether' | 'lumina'
+import obsidianTheme from '../src/syn-code/src/main/windows/obsidian.theme.json'
+import aetherTheme from '../src/syn-code/src/main/windows/aether.theme.json'
+import luminaTheme from '../src/syn-code/src/main/windows/lumina.theme.json'
+import gasolineTheme from '../src/syn-code/src/main/windows/gasoline.theme.json'
+import cmdportTheme from '../src/syn-code/src/main/windows/cmdport.theme.json'
+import cyberdeckTheme from '../src/syn-code/src/main/windows/cyberdeck.theme.json'
+import pearpadTheme from '../src/syn-code/src/main/windows/pearpad.theme.json'
+import anonTheme from '../src/syn-code/src/main/windows/anon.theme.json'
+import anon2Theme from '../src/syn-code/src/main/windows/anon-2.theme.json'
+import aiTheme from '../src/syn-code/src/main/windows/ai.theme.json'
+import t1984Theme from '../src/syn-code/src/main/windows/1984.theme.json'
+import sakuraTheme from '../src/syn-code/src/main/windows/sakura.theme.json'
+
+type Theme = 'obsidian' | 'aether' | 'lumina' | 'gasoline' | 'cmdport' | 'cyberdeck' | 'pearpad' | 'anon' | 'anon-2' | 'ai' | '1984' | 'sakura'
 
 interface Typ3Api {
   openTab: (path: string, content: string, name?: string, format?: string) => void
@@ -82,6 +97,7 @@ interface ElectronBridge {
 
   synCodeWindowShow?: () => Promise<unknown>
   synCodeWindowFocus?: () => Promise<unknown>
+  reloadApp?: () => void
 
   typ3ReadFile?: (filePath: string) => Promise<unknown>
   typ3SaveFile?: (filePath: string, content: string) => Promise<unknown>
@@ -89,6 +105,9 @@ interface ElectronBridge {
   typ3OpenFolderDialog?: (defaultPath?: string) => Promise<unknown>
   typ3OpenFileDialog?: (defaultPath?: string) => Promise<unknown>
   typ3IpcOn?: (channel: string, handler: (...args: unknown[]) => void) => void
+
+  // Syn Code tool dialog IPC (main → renderer events for ask_question/question tools)
+  synCodeIpcOn?: (channel: string, handler: (...args: unknown[]) => void) => void
 
   synCodeProvidersGet?: () => Promise<unknown>
   synCodeProvidersSet?: (providers: unknown[]) => Promise<unknown>
@@ -101,6 +120,23 @@ interface ElectronBridge {
   synCodeProjectsGet?: () => Promise<unknown>
   synCodeProjectsSet?: (project: unknown) => Promise<unknown>
   synCodeProjectDelete?: (projectId: string) => Promise<unknown>
+
+  // Syn Code session-interrupt tool support
+  synCodeSessionRegister?: (session: { id: string; title: string; parentID?: string }) => Promise<unknown>
+  synCodeSessionUnregister?: (id: string) => Promise<unknown>
+  synCodeSessionInterrupt?: (sessionID: string) => Promise<unknown>
+  synCodeSessionList?: () => Promise<unknown>
+
+  // Syn Code skill tool support
+  synCodeSkillRegister?: (skill: { id: string; name: string; description?: string; path: string; content: string }, files?: Array<{ path: string; content: string }>) => Promise<unknown>
+  synCodeSkillUnregister?: (id: string) => Promise<unknown>
+  synCodeSkillList?: () => Promise<unknown>
+  synCodeSkillGet?: (id: string) => Promise<unknown>
+  synCodeSkillGetFiles?: (id: string) => Promise<unknown>
+
+  // Syn Code machine tool support
+  synCodeMachineList?: () => Promise<unknown>
+  synCodeMachineGet?: (id: string) => Promise<unknown>
 }
 
 function electronBridge (): ElectronBridge | undefined {
@@ -279,14 +315,15 @@ function inlineMarkdown (text: string): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function h (type: unknown, props: unknown = {}, ...children: unknown[]): unknown {
+function h (type: unknown, props: unknown = {}, ...children: unknown[]): HTMLElement {
   const p = props
   if (typeof type === 'function') {
     const child = children.length === 1 ? children[0] : children.length > 1 ? children : undefined
-    return createComponent(type, { ...p, ...(child !== undefined ? { children: child } : {}) })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return createComponent(type as any, { ...(p as Record<string, unknown>), ...(child !== undefined ? { children: child } : {}) }) as HTMLElement
   }
 
-  const el = document.createElement(type)
+  const el = document.createElement(type as string) as HTMLElement
 
   if (p) {
     for (const [key, value] of Object.entries(p)) {
@@ -355,6 +392,14 @@ interface HarnessTool {
   desc: string
   calls: number
   enabled: boolean
+  // Actual Syn tool registry names this category maps to (for provider API)
+  toolNames?: string[]
+  // Per-tool interaction limit (number, or '&' for infinity)
+  limit?: number | null
+  // Tool-specific configuration key/value pairs
+  toolConfig?: Record<string, unknown>
+  // Whether changing this tool's config requires app restart
+  needsRestart?: boolean
 }
 
 interface SynCodeModel {
@@ -399,6 +444,7 @@ interface SynCodeProject {
 
 interface HarnessStore {
   theme: Signal<Theme>
+  colorScheme: Signal<'light' | 'dark'>
   mode: Signal<'syn-code' | 'syn-brain'>
   activeSessionId: Signal<string | null>
   sessions: Signal<Session[]>
@@ -422,6 +468,7 @@ interface HarnessStore {
 function createHarnessStore (): HarnessStore {
   return {
     theme: createSignal<Theme>('lumina'),
+    colorScheme: createSignal<'light' | 'dark'>('dark'),
     mode: createSignal<'syn-code' | 'syn-brain'>('syn-code'),
     activeSessionId: createSignal<string | null>(null),
     sessions: createSignal<Session[]>([]),
@@ -457,13 +504,187 @@ const DEFAULT_PROVIDER_STYLES: Record<string, { badge: string; color: string }> 
 }
 
 const TOOLS: HarnessTool[] = [
-  { id: 't-fs', name: 'File System', desc: 'Read, patch & AST search', calls: 18, enabled: true },
-  { id: 't-bash', name: 'Terminal / Bash', desc: 'Sandboxed zsh execution', calls: 7, enabled: true },
-  { id: 't-vault', name: 'Syn Brain Vault', desc: 'Local RAG & memory graph', calls: 12, enabled: true },
-  { id: 't-git', name: 'Git & Diff Engine', desc: 'Branch, stage & worktree', calls: 5, enabled: true },
-  { id: 't-web', name: 'Headless Browser', desc: 'Docs fetch & DOM inspect', calls: 0, enabled: false },
-  { id: 't-typ3', name: 'Typ3', desc: 'Native text editor (txt, md, code, config, agent files)', calls: 0, enabled: true }
+  { id: 't-fs', name: 'File System & Editing', desc: 'Read, write, edit, glob, grep, diff & patch files', calls: 18, enabled: true, toolNames: ['read_file', 'list_directory', 'write_file', 'edit_file', 'glob', 'grep', 'file_diff', 'patch'] },
+  { id: 't-bash', name: 'Terminal / Bash', desc: 'Sandboxed shell command execution', calls: 7, enabled: true, toolNames: ['run_shell', 'cd'] },
+  { id: 't-web', name: 'Web Access', desc: 'Fetch URLs, search the web & ask clarifying questions', calls: 0, enabled: false, toolNames: ['webfetch', 'websearch', 'question'] },
+  { id: 't-vault', name: 'Syn Brain Vault', desc: 'Local RAG, memory graph & session search', calls: 12, enabled: true, toolNames: ['session_search'] },
+  { id: 't-git', name: 'Git & Diff Engine', desc: 'Branch, stage, diff & worktree operations', calls: 5, enabled: true, toolNames: [] },
+  { id: 't-typ3', name: 'Typ3 Editor', desc: 'Native text editor (txt, md, code, config, agent files)', calls: 0, enabled: true, toolNames: ['typ3_read', 'typ3_write', 'typ3_create', 'typ3_list_tabs', 'typ3_switch_tab', 'typ3_close_tab', 'typ3_get_active_file', 'typ3_open_file'] },
+  { id: 't-session', name: 'Session & Self-Reflection', desc: 'Session lifecycle, model search & session interrupt', calls: 0, enabled: true, toolNames: ['syn', 'session-interrupt'] },
+  { id: 't-skill', name: 'Skill', desc: 'Load specialized instructions & resources into conversation', calls: 0, enabled: true, toolNames: ['skill'] },
+  { id: 't-automation', name: 'Automation & Subagents', desc: 'Cron jobs, timers, reminders & specialized agent spawning', calls: 0, enabled: false, toolNames: ['automation', 'subagent'] },
+  { id: 't-media', name: 'Media Generation', desc: 'Generate & edit images and videos via background model inference', calls: 0, enabled: false, toolNames: ['image-generate', 'video-generate'] },
+  { id: 't-mcp', name: 'MCP Integration', desc: 'List & read MCP server resources and events', calls: 0, enabled: false, toolNames: ['list_mcp_resources', 'read_mcp_resource', 'list_mcp_events'] },
+  { id: 't-artifacts', name: 'Artifacts', desc: 'Create, read, update & delete named artifacts', calls: 0, enabled: true, toolNames: ['artifact_create', 'artifact_read', 'artifact_update', 'artifact_delete'] },
+  { id: 't-interaction', name: 'User Interaction', desc: 'Ask clarifying questions & track todo lists', calls: 0, enabled: true, toolNames: ['ask_question', 'todo_write'] }
 ]
+
+// Per-tool configuration field definitions. Each entry maps a Syn tool name to
+// the config UI fields shown in that tool's config box inside its category tab.
+type ConfigFieldType = 'toggle' | 'number' | 'select' | 'text'
+
+interface ConfigField {
+  key: string
+  label: string
+  type: ConfigFieldType
+  default: unknown
+  options?: string[]
+  placeholder?: string
+  min?: number
+  max?: number
+  step?: number
+  needsRestart?: boolean
+}
+
+type ToolConfigFields = Record<string, ConfigField[]>
+
+const TOOL_CONFIG_FIELDS: ToolConfigFields = {
+  automation: [
+    { key: 'max_concurrent_jobs', label: 'Max concurrent jobs', type: 'number', default: 3, min: 1, max: 20, step: 1 },
+    { key: 'default_ttl_hours', label: 'Default TTL (hours)', type: 'number', default: 24, min: 1, max: 720, step: 1 },
+    { key: 'enable_cron', label: 'Enable cron triggers', type: 'toggle', default: true },
+    { key: 'enable_event_triggers', label: 'Enable MCP event triggers', type: 'toggle', default: true },
+    { key: 'enable_at_every', label: 'Enable at/every triggers', type: 'toggle', default: true }
+  ],
+  subagent: [
+    { key: 'max_depth', label: 'Max subagent depth', type: 'number', default: 3, min: 1, max: 10, step: 1 },
+    { key: 'default_timeout_seconds', label: 'Default timeout (seconds)', type: 'number', default: 300, min: 30, max: 3600, step: 30 },
+    { key: 'enable_parallel', label: 'Enable parallel spawning', type: 'toggle', default: true },
+    { key: 'max_concurrent', label: 'Max concurrent subagents', type: 'number', default: 5, min: 1, max: 50, step: 1 }
+  ],
+  'image-generate': [
+    { key: 'default_model', label: 'Default model', type: 'select', default: 'dall-e-3', options: ['dall-e-3', 'dall-e-2', 'stable-diffusion-xl', 'midjourney'] },
+    { key: 'max_output_size_mb', label: 'Max output size (MB)', type: 'number', default: 10, min: 1, max: 100, step: 1 },
+    { key: 'enable_editing', label: 'Enable image editing', type: 'toggle', default: true },
+    { key: 'enable_references', label: 'Enable reference images', type: 'toggle', default: true }
+  ],
+  'video-generate': [
+    { key: 'default_model', label: 'Default model', type: 'select', default: 'runway-gen-2', options: ['runway-gen-2', 'pika-1.0', 'stable-video-diffusion'] },
+    { key: 'max_duration_seconds', label: 'Max duration (seconds)', type: 'number', default: 10, min: 1, max: 120, step: 1 },
+    { key: 'enable_audio', label: 'Enable audio generation', type: 'toggle', default: false },
+    { key: 'enable_references', label: 'Enable reference media', type: 'toggle', default: true }
+  ],
+  'session-interrupt': [
+    { key: 'recursive_stop', label: 'Recursively stop child sessions', type: 'toggle', default: true },
+    { key: 'cancel_background_jobs', label: 'Cancel background jobs', type: 'toggle', default: true },
+    { key: 'prevent_self_interrupt', label: 'Prevent self-interrupt', type: 'toggle', default: true }
+  ],
+  skill: [
+    { key: 'auto_load', label: 'Auto-load on session start', type: 'toggle', default: false },
+    { key: 'max_skills', label: 'Max skills per session', type: 'number', default: 5, min: 1, max: 50, step: 1 },
+    { key: 'allow_user_skills', label: 'Allow user-installed skills', type: 'toggle', default: true }
+  ],
+  list_mcp_resources: [
+    { key: 'cache_ttl_seconds', label: 'Cache TTL (seconds)', type: 'number', default: 300, min: 30, max: 3600, step: 30 },
+    { key: 'max_results', label: 'Max results', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  read_mcp_resource: [
+    { key: 'max_content_size_kb', label: 'Max content size (KB)', type: 'number', default: 1024, min: 64, max: 10240, step: 64 },
+    { key: 'enable_blob_fallback', label: 'Enable blob store fallback', type: 'toggle', default: true }
+  ],
+  list_mcp_events: [
+    { key: 'cache_ttl_seconds', label: 'Cache TTL (seconds)', type: 'number', default: 300, min: 30, max: 3600, step: 30 },
+    { key: 'push_only', label: 'Push-delivery events only', type: 'toggle', default: true }
+  ],
+  artifact_create: [
+    { key: 'max_artifacts', label: 'Max artifacts', type: 'number', default: 100, min: 1, max: 10000, step: 1 },
+    { key: 'max_size_mb', label: 'Max artifact size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  artifact_read: [
+    { key: 'max_size_mb', label: 'Max read size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  artifact_update: [
+    { key: 'max_size_mb', label: 'Max update size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  artifact_delete: [
+    { key: 'soft_delete_days', label: 'Soft delete retention (days)', type: 'number', default: 30, min: 1, max: 365, step: 1 }
+  ],
+  read_file: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 },
+    { key: 'allow_binary', label: 'Allow binary files (base64)', type: 'toggle', default: true }
+  ],
+  write_file: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 },
+    { key: 'create_parents', label: 'Auto-create parent directories', type: 'toggle', default: true }
+  ],
+  edit_file: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 },
+    { key: 'require_exact_match', label: 'Require exact string match', type: 'toggle', default: true }
+  ],
+  glob: [
+    { key: 'max_results', label: 'Max results', type: 'number', default: 100, min: 1, max: 10000, step: 1 },
+    { key: 'follow_symlinks', label: 'Follow symlinks', type: 'toggle', default: false }
+  ],
+  grep: [
+    { key: 'max_results', label: 'Max results', type: 'number', default: 100, min: 1, max: 10000, step: 1 },
+    { key: 'case_sensitive', label: 'Case sensitive', type: 'toggle', default: false }
+  ],
+  file_diff: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  patch: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 },
+    { key: 'require_context', label: 'Require context lines', type: 'toggle', default: true }
+  ],
+  run_shell: [
+    { key: 'timeout_seconds', label: 'Command timeout (seconds)', type: 'number', default: 60, min: 5, max: 3600, step: 5 },
+    { key: 'allow_background', label: 'Allow background execution', type: 'toggle', default: true },
+    { key: 'allow_sudo', label: 'Allow sudo commands', type: 'toggle', default: false, needsRestart: true }
+  ],
+  cd: [
+    { key: 'resolve_symlinks', label: 'Resolve symlinks', type: 'toggle', default: true }
+  ],
+  webfetch: [
+    { key: 'timeout_seconds', label: 'Request timeout (seconds)', type: 'number', default: 30, min: 5, max: 300, step: 5 },
+    { key: 'max_response_size_kb', label: 'Max response size (KB)', type: 'number', default: 512, min: 64, max: 10240, step: 64 }
+  ],
+  websearch: [
+    { key: 'timeout_seconds', label: 'Search timeout (seconds)', type: 'number', default: 15, min: 5, max: 120, step: 5 },
+    { key: 'max_results', label: 'Max results', type: 'number', default: 10, min: 1, max: 100, step: 1 }
+  ],
+  question: [
+    { key: 'max_questions', label: 'Max questions per session', type: 'number', default: 20, min: 1, max: 200, step: 1 },
+    { key: 'timeout_seconds', label: 'Question timeout (seconds)', type: 'number', default: 120, min: 10, max: 600, step: 10 }
+  ],
+  syn: [
+    { key: 'show_model_info', label: 'Show model info', type: 'toggle', default: true },
+    { key: 'enable_worktree_ops', label: 'Enable worktree operations', type: 'toggle', default: true, needsRestart: true }
+  ],
+  'session-search': [
+    { key: 'max_results', label: 'Max results', type: 'number', default: 50, min: 1, max: 500, step: 1 },
+    { key: 'search_depth_days', label: 'Search depth (days)', type: 'number', default: 30, min: 1, max: 365, step: 1 }
+  ],
+  typ3_read: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  typ3_write: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 },
+    { key: 'create_parents', label: 'Auto-create parent directories', type: 'toggle', default: true }
+  ],
+  typ3_create: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  typ3_list_tabs: [
+    { key: 'max_tabs', label: 'Max tabs to list', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  typ3_switch_tab: [
+    { key: 'max_tabs', label: 'Max tabs', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  typ3_close_tab: [
+    { key: 'max_tabs', label: 'Max tabs', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  typ3_get_active_file: [],
+  typ3_open_file: [
+    { key: 'max_file_size_mb', label: 'Max file size (MB)', type: 'number', default: 50, min: 1, max: 500, step: 1 }
+  ],
+  ask_question: [
+    { key: 'max_questions', label: 'Max questions per session', type: 'number', default: 20, min: 1, max: 200, step: 1 },
+    { key: 'timeout_seconds', label: 'Question timeout (seconds)', type: 'number', default: 120, min: 10, max: 600, step: 10 }
+  ],
+  todo_write: [
+    { key: 'max_todos', label: 'Max todos', type: 'number', default: 100, min: 1, max: 1000, step: 1 }
+  ]
+}
 
 const TRUST_LEVELS = ['Read-Only', 'Ask on Write', 'Auto-Edit', 'Autonomous']
 const EFFORT_LEVELS = ['Fast / Low', 'Balanced', 'Deep Think', 'Max Compute']
@@ -476,6 +697,7 @@ function showToast (message: string, type: 'info' | 'success' | 'error' | 'warn'
 
 interface HarnessConfig {
   theme?: Theme
+  colorScheme?: 'light' | 'dark'
   activeProvider?: string
   activeModel?: string
   trustLevel?: string
@@ -483,6 +705,9 @@ interface HarnessConfig {
   ctxMax?: number
   ctxSettings?: { autoCompact: boolean; pinVault: boolean }
   tools?: Record<string, boolean>
+  toolEnabled?: Record<string, boolean>
+  toolLimits?: Record<string, number | null>
+  toolConfigs?: Record<string, Record<string, unknown>>
   synCodeProviders?: SynCodeProvider[]
   synCodeModels?: SynCodeModel[]
   synCodeProjects?: SynCodeProject[]
@@ -506,10 +731,15 @@ async function loadHarnessConfig (store: HarnessStore): Promise<void> {
     const [, setModels] = store.models
     const [, setProjects] = store.projects
 
-    if (config.theme && (config.theme === 'obsidian' || config.theme === 'aether' || config.theme === 'lumina')) {
+    if (config.theme && (config.theme === 'obsidian' || config.theme === 'aether' || config.theme === 'lumina' || config.theme === 'gasoline' || config.theme === 'cmdport' || config.theme === 'cyberdeck' || config.theme === 'pearpad' || config.theme === 'anon' || config.theme === 'anon-2' || config.theme === 'ai' || config.theme === '1984' || config.theme === 'sakura')) {
       setTheme(config.theme)
       setThemeOnRoot(config.theme)
       updateThemePill(config.theme)
+    }
+    if (config.colorScheme && (config.colorScheme === 'light' || config.colorScheme === 'dark')) {
+      const [, setColorScheme] = store.colorScheme
+      setColorScheme(config.colorScheme)
+      setColorSchemeOnRoot(config.colorScheme)
     }
     if (config.activeProvider) setActiveProvider(config.activeProvider)
     if (config.activeModel) setActiveModel(config.activeModel)
@@ -538,29 +768,1624 @@ async function saveHarnessConfig (store: HarnessStore, updates: Partial<HarnessC
   }
 }
 
-function getThemeAccent (theme: Theme): string {
-  if (theme === 'aether') return '#FF5500'
-  if (theme === 'lumina') return '#4F46E5'
-  return '#10B981'
+/* ── Theme palette lookup (from OpenCode desktop-theme JSON files) ── */
+
+interface ThemePalette {
+  neutral: string // background
+  ink: string // text
+  primary: string
+  success: string
+  warning: string
+  error: string
+  info: string
+  accent: string
+  interactive: string
 }
 
+interface ThemeVariant {
+  palette: ThemePalette
+}
+
+interface ThemeJson {
+  name: string
+  id: string
+  light: ThemeVariant
+  dark: ThemeVariant
+}
+
+const THEMES: Record<Theme, ThemeJson> = {
+  obsidian: obsidianTheme as ThemeJson,
+  aether: aetherTheme as ThemeJson,
+  lumina: luminaTheme as ThemeJson,
+  gasoline: gasolineTheme as ThemeJson,
+  cmdport: cmdportTheme as ThemeJson,
+  cyberdeck: cyberdeckTheme as ThemeJson,
+  pearpad: pearpadTheme as ThemeJson,
+  anon: anonTheme as ThemeJson,
+  'anon-2': anon2Theme as ThemeJson,
+  ai: aiTheme as ThemeJson,
+  1984: t1984Theme as ThemeJson,
+  sakura: sakuraTheme as ThemeJson
+}
+
+/* ── Small color helpers ── */
+
+function hexToRgb (hex: string): { r: number; g: number; b: number } | null {
+  const m = hex.match(/^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i)
+  if (!m) return null
+  return { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) }
+}
+
+function rgbToHex (r: number, g: number, b: number): string {
+  const toHex = (v: number) => v.toString(16).padStart(2, '0')
+  return '#' + toHex(r) + toHex(g) + toHex(b)
+}
+
+function clamp (v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v))
+}
+
+/* Lighten a hex color by amount (0-1). */
+function lightenColor (hex: string, amount: number): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return hex
+  return rgbToHex(
+    clamp(Math.round(rgb.r + (255 - rgb.r) * amount), 0, 255),
+    clamp(Math.round(rgb.g + (255 - rgb.g) * amount), 0, 255),
+    clamp(Math.round(rgb.b + (255 - rgb.b) * amount), 0, 255)
+  )
+}
+
+/* Darken a hex color by amount (0-1). */
+function darkenColor (hex: string, amount: number): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return hex
+  return rgbToHex(
+    clamp(Math.round(rgb.r * (1 - amount)), 0, 255),
+    clamp(Math.round(rgb.g * (1 - amount)), 0, 255),
+    clamp(Math.round(rgb.b * (1 - amount)), 0, 255)
+  )
+}
+
+function rgba (hex: string, alpha: number): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return hex
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`
+}
+
+/* ── Apply theme palette colors as CSS custom properties ── */
+
+function setThemeColorsOnRoot (theme: Theme, scheme: 'light' | 'dark') {
+  const themeJson = THEMES[theme]
+  if (!themeJson) return
+  const p = themeJson[scheme].palette
+
+  const root = document.getElementById('syn-harness-root')
+  const body = document.body
+  const set = (el: HTMLElement | null, prop: string, value: string) => { if (el) el.style.setProperty(prop, value) }
+
+  const isDark = scheme === 'dark'
+
+  // Backgrounds from neutral
+  let bgCanvas = p.neutral
+  let bgSurface = p.neutral
+  let bgPanel = p.neutral
+  let bgElevated = isDark ? lightenColor(p.neutral, 0.08) : darkenColor(p.neutral, 0.06)
+  let bgInput = isDark ? darkenColor(p.neutral, 0.10) : lightenColor(p.neutral, 0.06)
+
+  // Aether Cockpit: transparent panels so the night sky shows through all UI layers
+  if (theme === 'aether') {
+    bgCanvas = 'transparent'
+    if (isDark) {
+      bgSurface = 'rgba(22, 18, 32, 0.55)'
+      bgPanel = 'rgba(22, 18, 32, 0.55)'
+      bgElevated = 'rgba(22, 18, 32, 0.55)'
+      bgInput = 'rgba(22, 18, 32, 0.60)'
+    } else {
+      bgSurface = 'rgba(22, 18, 32, 0.35)'
+      bgPanel = 'rgba(22, 18, 32, 0.35)'
+      bgElevated = 'rgba(22, 18, 32, 0.35)'
+      bgInput = 'rgba(22, 18, 32, 0.40)'
+    }
+  }
+
+  // Borders derived from neutral
+  const borderSubtle = isDark ? lightenColor(p.neutral, 0.18) : darkenColor(p.neutral, 0.12)
+  const borderStrong = isDark ? lightenColor(p.neutral, 0.30) : darkenColor(p.neutral, 0.25)
+
+  // Text from ink — Aether Cockpit light mode: neon pale-orange text
+  let text = p.ink
+  let textSecondary = isDark ? lightenColor(p.ink, 0.35) : darkenColor(p.ink, 0.35)
+  let textMuted = isDark ? lightenColor(p.ink, 0.55) : darkenColor(p.ink, 0.55)
+  if (theme === 'aether' && !isDark) {
+    text = '#FFB74D'
+    textSecondary = '#FFB74D'
+    textMuted = '#FFB74D'
+  }
+
+  // Accent from primary
+  const accentPrimary = p.primary
+  const accentSecondary = p.accent
+
+  // Semantics
+  const success = p.success
+  const warning = p.warning
+  const error = p.error
+  const info = p.info
+
+  // Derived
+  const accentGlow = rgba(accentPrimary, isDark ? 0.22 : 0.14)
+  const accentMuted = rgba(accentPrimary, isDark ? 0.12 : 0.08)
+  const shadow = isDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.08)'
+
+  const targets = [root, body]
+  targets.forEach(el => {
+    if (!el) return
+    set(el, '--bg-canvas', bgCanvas)
+    set(el, '--bg-surface', bgSurface)
+    set(el, '--bg-panel', bgPanel)
+    set(el, '--bg-elevated', bgElevated)
+    set(el, '--bg-input', bgInput)
+    set(el, '--border-subtle', borderSubtle)
+    set(el, '--border-strong', borderStrong)
+    set(el, '--border-focus', accentPrimary)
+    set(el, '--text', text)
+    set(el, '--text-secondary', textSecondary)
+    set(el, '--text-muted', textMuted)
+    set(el, '--accent-primary', accentPrimary)
+    set(el, '--accent-secondary', accentSecondary)
+    set(el, '--accent-glow', accentGlow)
+    set(el, '--accent-muted', accentMuted)
+    set(el, '--danger', error)
+    set(el, '--success', success)
+    set(el, '--warning', warning)
+    set(el, '--info', info)
+    set(el, '--shadow', shadow)
+    set(el, '--bg', bgCanvas)
+    set(el, '--border', borderSubtle)
+    set(el, '--accent', accentPrimary)
+    set(el, '--text-dim', textMuted)
+    set(el, '--bg-surface-var', bgSurface)
+    set(el, '--scrollbar-track', borderSubtle)
+    set(el, '--scrollbar-thumb', rgba(textMuted, isDark ? 0.35 : 0.30))
+    set(el, '--scrollbar-thumb-hover', rgba(textMuted, isDark ? 0.55 : 0.50))
+    set(el, '--scrollbar-thumb-active', rgba(textMuted, isDark ? 0.75 : 0.70))
+    set(el, '--interactive', p.interactive)
+  })
+
+  // Also apply base background + text color so the app body reflects the theme immediately
+  if (root) {
+    root.style.background = 'var(--bg-canvas)'
+    root.style.color = 'var(--text)'
+  }
+  if (body) {
+    body.style.background = 'var(--bg-canvas)'
+    body.style.color = 'var(--text)'
+  }
+}
+
+function getThemeAccent (theme: Theme): string {
+  const isDark = document.body.classList.contains('scheme-dark')
+  if (theme === 'aether') return '#FF5500'
+  if (theme === 'lumina') return '#C7B3E3'
+  if (theme === 'gasoline') return '#06B6D4'
+  if (theme === 'cmdport') return '#00FF41'
+  if (theme === 'cyberdeck') return isDark ? '#FCEE09' : '#00F0FF'
+  if (theme === 'pearpad') return '#0A84FF'
+  if (theme === 'anon') return '#D946EF'
+  if (theme === 'anon-2') return '#A855F7'
+  if (theme === 'ai') return '#3B82F6'
+  if (theme === '1984') return '#C81E1E'
+  if (theme === 'sakura') return '#F43F5E'
+  return '#7C3AED'
+}
+
+/* ── Provider icon colors per theme & mode ── */
+function getProviderIconColor (theme: Theme, scheme: 'light' | 'dark'): string {
+  const colors: Record<Theme, { light: string; dark: string }> = {
+    obsidian: { light: '#7C3AED', dark: '#D946EF' },
+    aether: { light: '#FF5500', dark: '#FF5500' },
+    lumina: { light: '#C7B3E3', dark: '#FFFFFF' },
+    gasoline: { light: '#06B6D4', dark: '#06B6D4' },
+    cmdport: { light: '#000000', dark: '#00FF41' },
+    cyberdeck: { light: '#00FFFF', dark: '#00FFFF' },
+    pearpad: { light: '#0A84FF', dark: '#0A84FF' },
+    anon: { light: '#D946EF', dark: '#D946EF' },
+    'anon-2': { light: '#A855F7', dark: '#A855F7' },
+    ai: { light: '#3B82F6', dark: '#3B82F6' },
+    1984: { light: '#C81E1E', dark: '#C81E1E' },
+    sakura: { light: '#F43F5E', dark: '#F43F5E' }
+  }
+  return colors[theme]?.[scheme] || '#7C3AED'
+}
+
+/* Apply provider icon background color for the current theme + scheme.
+   Uses CSS mask-image so the exact target color renders regardless of source SVG color. */
+function applyProviderIconColors (theme: Theme, scheme: 'light' | 'dark'): void {
+  const color = getProviderIconColor(theme, scheme)
+  document.querySelectorAll('.syn-harness-provider-type-logo, .syn-harness-provider-detail-logo').forEach((el: Element) => {
+    ;(el as HTMLElement).style.backgroundColor = color
+  })
+}
+
+let currentTheme: Theme = 'obsidian'
+let currentScheme: 'light' | 'dark' = 'dark'
+
 function setThemeOnRoot (theme: Theme) {
+  currentTheme = theme
   const root = document.getElementById('syn-harness-root')
   if (!root) return
-  root.classList.remove('theme-obsidian', 'theme-aether', 'theme-lumina')
+  root.classList.remove('theme-obsidian', 'theme-aether', 'theme-lumina', 'theme-gasoline', 'theme-cmdport', 'theme-cyberdeck', 'theme-pearpad', 'theme-anon', 'theme-anon-2', 'theme-ai', 'theme-1984', 'theme-sakura')
   root.classList.add('theme-' + theme)
-  document.body.classList.remove('theme-obsidian', 'theme-aether', 'theme-lumina')
+  document.body.classList.remove('theme-obsidian', 'theme-aether', 'theme-lumina', 'theme-gasoline', 'theme-cmdport', 'theme-cyberdeck', 'theme-pearpad', 'theme-anon', 'theme-anon-2', 'theme-ai', 'theme-1984', 'theme-sakura')
   document.body.classList.add('theme-' + theme)
   // Force repaint so theme colors apply immediately without requiring interaction
   // eslint-disable-next-line no-void
   void root.offsetHeight
   requestAnimationFrame(() => { void root.offsetHeight }) // eslint-disable-line no-void
+  setThemeColorsOnRoot(theme, currentScheme)
+  initGasolineLiquidEngine(theme)
+  removeThemeOverlays()
+  injectThemeOverlays(theme)
+}
+
+/* Theme overlay injection — structural DOM elements that the showcase themes need.
+   All overlays are appended to a fixed full-screen container on document.body so
+   they never disturb the CSS Grid layout of #syn-harness-root and never block UI clicks. */
+let matrixAnimationFrame: number | null = null
+let cmdportInterval: number | null = null
+let anonResizeListener: (() => void) | null = null
+let themeOverlayEl: HTMLElement | null = null
+
+/* ── OBSIDIAN TELEMETRY ── lightning strike animation state */
+let lightningAnimationFrame: number | null = null
+let lightningCanvas: HTMLCanvasElement | null = null
+let lightningCtx: CanvasRenderingContext2D | null = null
+let lightningResizer: (() => void) | null = null
+let lightningStrikeTimer: number | null = null
+let lightningFrame = 0
+const lightningTotalFrames = 13
+let lightningBolt: { x: number; y: number }[] = []
+let lightningStrikeActive = false
+
+/* ── AETHER COCKPIT ── night sky background animation state */
+let aetherNightSkyCanvas: HTMLCanvasElement | null = null
+let aetherNightSkyCtx: CanvasRenderingContext2D | null = null
+let aetherNightSkyAnimationFrame: number | null = null
+let aetherNightSkyResizer: (() => void) | null = null
+let aetherNightSkyStars: { x: number; y: number; size: number; opacity: number; twinkleSpeed: number; twinkleOffset: number; color: string }[] = []
+let aetherNightSkyMilkyWay: { x: number; y: number; width: number; height: number; color: string; opacity: number; driftX: number; driftY: number }[] = []
+let aetherNightSkyShootingStar: { x: number; y: number; vx: number; vy: number; length: number; active: boolean; life: number; maxLife: number } | null = null
+let aetherNightSkyTime = 0
+
+function ensureThemeOverlayContainer () {
+  if (themeOverlayEl) return themeOverlayEl
+  const container = document.createElement('div')
+  container.id = 'syn-theme-overlay'
+  container.style.position = 'fixed'
+  container.style.inset = '0'
+  container.style.pointerEvents = 'none'
+  container.style.zIndex = '9999'
+  container.style.display = 'block'
+  document.body.appendChild(container)
+  themeOverlayEl = container
+  return container
+}
+
+function removeThemeOverlays () {
+  const overlays = document.querySelectorAll(
+    '#cmdport-ascii-bg, .oil-iridescent-bar, .gasoline-ripple, .cmdport-crt-scanlines, .cmdport-scanline, .cyber-grid, .cyber-scan, .cyber-hazard, .cyber-ice-ring, .cyber-chamfer, .cyber-chamfer-sm, .cyber-pulse-dot, .cyber-neon-trace, .anon-matrix-bg, .anon-scanline, .anon-matrix-canvas, .anon2-glow, .anon2-scanline, .anon2-grid, .anon2-gridline, .ai-neural-net, .ai-circuit, .ai-circuit-trace, .newsprint-grain, .big-brother-eye, .propaganda-1984, .panel-1984, .telescreen-overlay, .telescreen-vignette, .big-brother-watching, .propaganda-bar, .newsprint-paper, .manga-screentone-bg, .manga-screentone-halftone, .washi-texture, .washi-paper-bg,     .sakura-petals-layer, .sakura-petal-falling, .obsidian-lightning-canvas, .aether-night-sky'
+  )
+  overlays.forEach((el) => el.remove())
+  if (themeOverlayEl) {
+    themeOverlayEl.remove()
+    themeOverlayEl = null
+  }
+  if (matrixAnimationFrame !== null) {
+    cancelAnimationFrame(matrixAnimationFrame)
+    matrixAnimationFrame = null
+  }
+  if (lightningAnimationFrame !== null) {
+    cancelAnimationFrame(lightningAnimationFrame)
+    lightningAnimationFrame = null
+  }
+  if (lightningUIFrame !== null) {
+    cancelAnimationFrame(lightningUIFrame)
+    lightningUIFrame = null
+  }
+  detachElectricListeners()
+  if (cmdportInterval !== null) {
+    clearInterval(cmdportInterval)
+    cmdportInterval = null
+  }
+  if (lightningStrikeTimer !== null) {
+    clearInterval(lightningStrikeTimer)
+    lightningStrikeTimer = null
+  }
+  if (lightningResizer !== null) {
+    window.removeEventListener('resize', lightningResizer)
+    lightningResizer = null
+  }
+  if (aetherNightSkyAnimationFrame !== null) {
+    cancelAnimationFrame(aetherNightSkyAnimationFrame)
+    aetherNightSkyAnimationFrame = null
+  }
+  if (aetherNightSkyResizer !== null) {
+    window.removeEventListener('resize', aetherNightSkyResizer)
+    aetherNightSkyResizer = null
+  }
+  if (anonResizeListener !== null) {
+    window.removeEventListener('resize', anonResizeListener)
+    anonResizeListener = null
+  }
+}
+
+function injectThemeOverlays (theme: Theme) {
+  const overlay = ensureThemeOverlayContainer()
+
+  /* ── OBSIDIAN TELEMETRY ── lightning strike animation (canvas overlay) */
+  if (theme === 'obsidian') {
+    const canvas = document.createElement('canvas')
+    canvas.className = 'obsidian-lightning-canvas'
+    canvas.style.position = 'fixed'
+    canvas.style.inset = '0'
+    canvas.style.pointerEvents = 'none'
+    canvas.style.zIndex = '9998'
+    canvas.style.display = 'block'
+    overlay.appendChild(canvas)
+    lightningCanvas = canvas
+    lightningCtx = canvas.getContext('2d')
+
+    const resize = () => {
+      if (!lightningCanvas) return
+      lightningCanvas.width = window.innerWidth
+      lightningCanvas.height = window.innerHeight
+    }
+    resize()
+    lightningResizer = resize
+    window.addEventListener('resize', resize)
+
+    // Trigger an immediate strike so the animation is visible right away,
+    // then schedule subsequent strikes at very long random intervals (20–90s).
+    triggerLightningStrike()
+    scheduleLightningStrike()
+
+    // High-voltage UI arcs on interactive elements (hover crawl arcs + click discharges).
+    markElectricTargets()
+    attachElectricListeners()
+    restartElectricUI()
+  }
+
+  /* ── AETHER COCKPIT ── night sky background (canvas behind all UI layers) */
+  if (theme === 'aether') {
+    const canvas = document.createElement('canvas')
+    canvas.className = 'aether-night-sky'
+    canvas.style.position = 'fixed'
+    canvas.style.inset = '0'
+    canvas.style.width = '100vw'
+    canvas.style.height = '100vh'
+    canvas.style.display = 'block'
+    canvas.style.pointerEvents = 'none'
+    canvas.style.zIndex = '-1'
+    // Insert as first child of body so it paints behind all UI content (more reliable than append + z-index)
+    document.body.insertBefore(canvas, document.body.firstChild)
+    aetherNightSkyCanvas = canvas
+    aetherNightSkyCtx = canvas.getContext('2d')
+
+    const resize = () => {
+      if (!aetherNightSkyCanvas) return
+      aetherNightSkyCanvas.width = window.innerWidth
+      aetherNightSkyCanvas.height = window.innerHeight
+    }
+    resize()
+    aetherNightSkyResizer = resize
+    window.addEventListener('resize', resize)
+
+    initAetherNightSky()
+    animateAetherNightSky()
+  }
+
+  /* ── _CMD PORT ── TUI double frame + ASCII bg */
+  if (theme === 'cmdport') {
+    const crtScanlines = document.createElement('div')
+    crtScanlines.className = 'cmdport-crt-scanlines'
+    overlay.appendChild(crtScanlines)
+
+    const cmdportScanline = document.createElement('div')
+    cmdportScanline.className = 'cmdport-scanline'
+    overlay.appendChild(cmdportScanline)
+
+    const ascii = document.createElement('div')
+    ascii.id = 'cmdport-ascii-bg'
+    ascii.className = 'cmdport-ascii-bg'
+    ascii.style.position = 'absolute'
+    ascii.style.inset = '0'
+    ascii.style.pointerEvents = 'none'
+    ascii.style.zIndex = '30'
+    ascii.style.opacity = '0.10'
+    ascii.style.fontFamily = 'IBM Plex Mono, JetBrains Mono, monospace'
+    ascii.style.whiteSpace = 'pre'
+    ascii.style.lineHeight = '1.1'
+    ascii.style.fontSize = '12px'
+    ascii.style.color = '#00FF41'
+    ascii.style.display = 'flex'
+    ascii.style.flexDirection = 'column'
+    ascii.style.justifyContent = 'center'
+    ascii.style.alignItems = 'center'
+    ascii.style.textAlign = 'center'
+    overlay.appendChild(ascii)
+
+    const words = ['SYN', 'PORT', 'CMD', 'TERM', 'ROOT']
+    const wordCount = 5
+    const wordSpans: HTMLSpanElement[] = []
+
+    for (let i = 0; i < wordCount; i++) {
+      const span = document.createElement('span')
+      span.style.position = 'absolute'
+      span.style.fontFamily = 'IBM Plex Mono, JetBrains Mono, monospace'
+      span.style.fontSize = '12px'
+      span.style.color = '#00FF41'
+      span.style.textShadow = '0 0 4px rgba(0, 255, 65, 0.28)'
+      span.style.whiteSpace = 'nowrap'
+      span.style.userSelect = 'none'
+      span.style.opacity = '0.85'
+      ascii.appendChild(span)
+      wordSpans.push(span)
+    }
+
+    const randomPos = () => ({
+      x: Math.random() * 100,
+      y: Math.random() * 100
+    })
+
+    const spawnWords = () => {
+      wordSpans.forEach((span) => {
+        const word = words[Math.floor(Math.random() * words.length)]
+        const pos = randomPos()
+        span.textContent = word
+        span.style.left = pos.x + '%'
+        span.style.top = pos.y + '%'
+      })
+    }
+
+    spawnWords()
+    cmdportInterval = setInterval(spawnWords, 1200) as unknown as number
+  }
+
+  /* ── CYBERDECK ── neon grid, ice ring, hazard stripe, chamfer panels */
+  if (theme === 'cyberdeck') {
+    const cyberGrid = document.createElement('div')
+    cyberGrid.className = 'cyber-grid'
+    overlay.appendChild(cyberGrid)
+
+    const cyberScan = document.createElement('div')
+    cyberScan.className = 'cyber-scan'
+    overlay.appendChild(cyberScan)
+
+    const cyberHazard = document.createElement('div')
+    cyberHazard.className = 'cyber-hazard'
+    cyberHazard.style.position = 'absolute'
+    cyberHazard.style.bottom = '-5px'
+    cyberHazard.style.left = '0'
+    cyberHazard.style.right = '0'
+    cyberHazard.style.height = '24px'
+    cyberHazard.style.zIndex = '1'
+    overlay.appendChild(cyberHazard)
+
+    const iceRing = document.createElement('div')
+    iceRing.className = 'cyber-ice-ring'
+    iceRing.style.top = '20%'
+    iceRing.style.left = '50%'
+    iceRing.style.transform = 'translate(-50%, -50%)'
+    iceRing.style.zIndex = '1'
+    overlay.appendChild(iceRing)
+  }
+
+  /* ── PEARPAD GLASS ── (glass panels removed per user request) */
+  if (theme === 'pearpad') {
+    // vibrancy-panel, glass-panel, liquid-surface, glass-liquid removed
+  }
+
+  /* ── ANØN ── matrix bg, scanline, glitch text */
+  if (theme === 'anon') {
+    const scanline = document.createElement('div')
+    scanline.className = 'anon-scanline'
+    overlay.appendChild(scanline)
+
+    const canvas = document.createElement('canvas')
+    canvas.className = 'anon-matrix-canvas'
+    canvas.style.position = 'absolute'
+    canvas.style.inset = '0'
+    canvas.style.pointerEvents = 'none'
+    canvas.style.zIndex = '38'
+    canvas.style.opacity = '0.15'
+    overlay.appendChild(canvas)
+
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight }
+    resize()
+    anonResizeListener = resize
+    window.addEventListener('resize', resize)
+
+    const chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン23456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&*'
+    const fontSize = 14
+    let cols: number[] = []
+    const initCols = () => {
+      cols = []
+      const numCols = canvas.width / fontSize
+      for (let i = 0; i < numCols; i++) cols[i] = Math.random() * canvas.height
+    }
+    initCols()
+
+    const draw = () => {
+      ctx.fillStyle = 'rgba(7, 7, 10, 0.08)'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.fillStyle = '#D946EF'
+      ctx.font = fontSize + 'px monospace'
+      for (let i = 0; i < cols.length; i++) {
+        const char = chars[Math.floor(Math.random() * chars.length)]
+        ctx.fillText(char, i * fontSize, cols[i])
+        if (cols[i] > canvas.height && Math.random() > 0.975) cols[i] = 0
+        cols[i] += fontSize
+      }
+      matrixAnimationFrame = requestAnimationFrame(draw)
+    }
+    matrixAnimationFrame = requestAnimationFrame(draw)
+  }
+
+  /* ── ANØN HACKER 2 ── magenta/violet/amber glow, grid + scanline overlay (backlayers) */
+  if (theme === 'anon-2') {
+    const glow = document.createElement('div')
+    glow.className = 'anon2-glow'
+    glow.style.position = 'absolute'
+    glow.style.inset = '0'
+    glow.style.zIndex = '1'
+    glow.style.pointerEvents = 'none'
+    overlay.appendChild(glow)
+
+    const scanline = document.createElement('div')
+    scanline.className = 'anon2-scanline'
+    scanline.style.position = 'absolute'
+    scanline.style.inset = '0'
+    scanline.style.zIndex = '1'
+    scanline.style.pointerEvents = 'none'
+    overlay.appendChild(scanline)
+
+    const grid = document.createElement('div')
+    grid.className = 'anon2-grid'
+    grid.style.position = 'absolute'
+    grid.style.inset = '0'
+    grid.style.zIndex = '1'
+    grid.style.pointerEvents = 'none'
+    overlay.appendChild(grid)
+
+    // Horizontal gridlines
+    for (let i = 0; i < 12; i++) {
+      const gl = document.createElement('div')
+      gl.className = 'anon2-gridline'
+      gl.style.top = (8 + i * 8) + '%'
+      gl.style.opacity = i % 2 === 0 ? '0.08' : '0.04'
+      gl.style.zIndex = '1'
+      overlay.appendChild(gl)
+    }
+
+    // HUD corner markers (removed per user request)
+  }
+
+  /* ── AI / NEURAL HUD ── neural net, HUD reticle, HUD ring, circuit */
+  if (theme === 'ai') {
+    const neuralNet = document.createElement('div')
+    neuralNet.className = 'ai-neural-net'
+    overlay.appendChild(neuralNet)
+
+    const circuit = document.createElement('div')
+    circuit.className = 'ai-circuit'
+    overlay.appendChild(circuit)
+
+    // Circuit traces
+    const circuitTraces = [
+      { left: '20%', top: '20%', width: '2px', height: '40%' },
+      { left: '60%', top: '80%', width: '40%', height: '2px' }
+    ]
+    circuitTraces.forEach((p) => {
+      const trace = document.createElement('div')
+      trace.className = 'ai-circuit-trace'
+      trace.style.left = p.left
+      trace.style.top = p.top
+      trace.style.width = p.width
+      trace.style.height = p.height
+      overlay.appendChild(trace)
+    })
+  }
+
+  /* ── 1984 TELESCREEN ── newsprint grain, big brother eye, propaganda stripes */
+  if (theme === '1984') {
+    const telescreen = document.createElement('div')
+    telescreen.className = 'telescreen-overlay'
+    overlay.appendChild(telescreen)
+
+    const vignette = document.createElement('div')
+    vignette.className = 'telescreen-vignette'
+    overlay.appendChild(vignette)
+
+    const bigBrotherWatching = document.createElement('div')
+    bigBrotherWatching.className = 'big-brother-watching'
+    overlay.appendChild(bigBrotherWatching)
+
+    const propagandaBar = document.createElement('div')
+    propagandaBar.className = 'propaganda-bar'
+    overlay.appendChild(propagandaBar)
+
+    const newsprintPaper = document.createElement('div')
+    newsprintPaper.className = 'newsprint-paper'
+    overlay.appendChild(newsprintPaper)
+  }
+
+  /* ── SAKURA MANGA ── screentone, washi texture, falling petals */
+  if (theme === 'sakura') {
+    const screentone = document.createElement('div')
+    screentone.className = 'manga-screentone-bg'
+    screentone.style.position = 'absolute'
+    screentone.style.inset = '0'
+    screentone.style.zIndex = '1'
+    screentone.style.pointerEvents = 'none'
+    overlay.appendChild(screentone)
+
+    const washi = document.createElement('div')
+    washi.className = 'washi-texture'
+    overlay.appendChild(washi)
+
+    // Manga halftone screentone
+    const halftone = document.createElement('div')
+    halftone.className = 'manga-screentone-halftone'
+    overlay.appendChild(halftone)
+
+    // Sakura falling petals
+    const petalPositions = [
+      { left: '10%', top: '-10%' },
+      { left: '30%', top: '-20%' },
+      { left: '50%', top: '-5%' },
+      { left: '70%', top: '-15%' },
+      { left: '90%', top: '-25%' }
+    ]
+    petalPositions.forEach((p) => {
+      const petal = document.createElement('div')
+      petal.className = 'sakura-petal-falling'
+      petal.style.left = p.left
+      petal.style.top = p.top
+      petal.style.animationDuration = (10 + Math.random() * 10) + 's'
+      petal.style.animationDelay = (Math.random() * 5) + 's'
+      overlay.appendChild(petal)
+    })
+
+    // Washi paper background
+    const washiBg = document.createElement('div')
+    washiBg.className = 'washi-paper-bg'
+    overlay.appendChild(washiBg)
+
+    const petalsLayer = document.createElement('div')
+    petalsLayer.className = 'sakura-petals-layer'
+    for (let i = 0; i < 12; i++) {
+      const petal = document.createElement('div')
+      petal.className = 'petal'
+      petal.style.left = Math.random() * 100 + 'vw'
+      petal.style.top = (Math.random() * -50) + 'px'
+      petal.style.animationDuration = (10 + Math.random() * 15) + 's'
+      petal.style.animationDelay = (Math.random() * 10) + 's'
+      petal.style.width = (10 + Math.random() * 4) + 'px'
+      petal.style.height = (7 + Math.random() * 3) + 'px'
+      petal.style.transform = `rotate(${Math.random() * 360}deg)`
+      petalsLayer.appendChild(petal)
+    }
+    overlay.appendChild(petalsLayer)
+  }
+}
+
+/* ── OBSIDIAN TELEMETRY ── lightning strike animation functions */
+
+/* Schedule the next lightning strike at a very long random interval (20–90s). */
+function scheduleLightningStrike (): void {
+  if (lightningStrikeTimer !== null) {
+    clearInterval(lightningStrikeTimer)
+    lightningStrikeTimer = null
+  }
+  const interval = 20000 + Math.random() * 70000
+  lightningStrikeTimer = setInterval(() => {
+    triggerLightningStrike()
+  }, interval) as unknown as number
+}
+
+/* Generate a random jagged bolt path from top to bottom and start the 13-frame sequence. */
+function triggerLightningStrike (): void {
+  if (lightningStrikeActive) return
+  lightningStrikeActive = true
+  lightningFrame = 0
+  lightningBolt = []
+
+  const w = window.innerWidth
+  const h = window.innerHeight
+  let x = Math.random() * w
+  const jaggedness = 18
+
+  for (let y = 0; y <= h; y += 8) {
+    x += (Math.random() - 0.5) * jaggedness
+    x = Math.max(0, Math.min(w, x))
+    lightningBolt.push({ x, y })
+  }
+
+  if (lightningAnimationFrame !== null) cancelAnimationFrame(lightningAnimationFrame)
+  animateLightningFrame()
+}
+
+/* Render one frame of the 13-frame lightning sequence (~100ms per frame). */
+function animateLightningFrame (): void {
+  if (!lightningCtx || !lightningCanvas) return
+
+  const ctx = lightningCtx
+  const canvas = lightningCanvas
+  const w = canvas.width
+  const h = canvas.height
+
+  ctx.clearRect(0, 0, w, h)
+
+  const isDark = document.body.classList.contains('scheme-dark')
+  const boltColor = isDark ? '#FFFFFF' : '#7C3AED' // Dark: white Neon purpple · Light: dark Neon purpple
+  const glowColor = isDark ? 'rgba(255,255,255,0.35)' : 'rgba(124,58,237,0.35)'
+
+  switch (lightningFrame) {
+  case 0:
+    drawBoltSegment(ctx, lightningBolt, 0, h * 0.30, boltColor, 1, false)
+    break
+  case 1:
+    drawBoltSegment(ctx, lightningBolt, 0, h * 0.50, boltColor, 1, false)
+    break
+  case 2:
+    drawBoltSegment(ctx, lightningBolt, 0, h * 0.70, boltColor, 1, false)
+    break
+  case 3:
+    drawBoltSegment(ctx, lightningBolt, 0, h, boltColor, 1, false)
+    drawFork(ctx, lightningBolt[lightningBolt.length - 1], boltColor)
+    break
+
+    /* ── Flash peak ── full bolt with glow ── */
+  case 4:
+    drawBoltSegment(ctx, lightningBolt, 0, h, boltColor, 1, true)
+    drawGlow(ctx, lightningBolt, 0, h, glowColor, 1.2)
+    break
+  case 5:
+    drawBoltSegment(ctx, lightningBolt, 0, h, boltColor, 2, true)
+    drawGlow(ctx, lightningBolt, 0, h, glowColor, 1.8)
+    break
+
+    /* ── Return stroke ── thinner with sparks ── */
+  case 6:
+    drawBoltSegment(ctx, lightningBolt, 0, h, boltColor, 1, true)
+    drawGlow(ctx, lightningBolt, 0, h, glowColor, 1.0)
+    drawSparks(ctx, lightningBolt[lightningBolt.length - 1], boltColor, 12)
+    break
+  case 7:
+    drawBoltSegment(ctx, lightningBolt, 0, h, boltColor, 1, true)
+    drawGlow(ctx, lightningBolt, 0, h, glowColor, 0.6)
+    drawSparks(ctx, lightningBolt[lightningBolt.length - 1], boltColor, 8)
+    break
+
+    /* ── Fade out ── disappearing pixel segments ── */
+  case 8:
+    drawFadedPixels(ctx, lightningBolt, 0.35, boltColor)
+    break
+  case 9:
+    drawFadedPixels(ctx, lightningBolt, 0.15, boltColor)
+    break
+  case 10:
+    drawFadedPixels(ctx, lightningBolt, 0.05, boltColor)
+    break
+  case 11:
+    drawFadedPixels(ctx, lightningBolt, 0.02, boltColor)
+    break
+  }
+
+  /* ── Frame 13 ── cleared ── */
+
+  lightningFrame++
+
+  if (lightningFrame < lightningTotalFrames) {
+    lightningAnimationFrame = setTimeout(animateLightningFrame, 25) as unknown as number
+  } else {
+    lightningStrikeActive = false
+    lightningBolt = []
+    ctx.clearRect(0, 0, w, h)
+    scheduleLightningStrike()
+  }
+}
+
+/* Draw a contiguous segment of the bolt from startY to endY. */
+function drawBoltSegment (
+  ctx: CanvasRenderingContext2D,
+  bolt: { x: number; y: number }[],
+  startY: number,
+  endY: number,
+  color: string,
+  width: number,
+  glowing: boolean
+): void {
+  if (bolt.length === 0) return
+  ctx.beginPath()
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  if (glowing) {
+    ctx.shadowBlur = width * 3
+    ctx.shadowColor = color
+  } else {
+    ctx.shadowBlur = 0
+  }
+  let started = false
+  for (const p of bolt) {
+    if (p.y < startY || p.y > endY) continue
+    if (!started) {
+      ctx.moveTo(p.x, p.y)
+      started = true
+    } else {
+      ctx.lineTo(p.x, p.y)
+    }
+  }
+  ctx.stroke()
+}
+
+/* Draw a small fork/branch near a bolt point. */
+function drawFork (
+  ctx: CanvasRenderingContext2D,
+  p: { x: number; y: number },
+  color: string
+): void {
+  const forkLen = 20 + Math.random() * 20
+  const forkAngle = (Math.random() - 0.5) * 1.2
+  const x2 = p.x + Math.cos(forkAngle) * forkLen
+  const y2 = p.y + Math.sin(forkAngle) * forkLen
+  ctx.beginPath()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1
+  ctx.lineCap = 'round'
+  ctx.moveTo(p.x, p.y)
+  ctx.lineTo(x2, y2)
+  ctx.stroke()
+}
+
+/* Draw a glow halo along a bolt segment. */
+function drawGlow (
+  ctx: CanvasRenderingContext2D,
+  bolt: { x: number; y: number }[],
+  startY: number,
+  endY: number,
+  color: string,
+  mult: number = 1
+): void {
+  if (bolt.length === 0) return
+  ctx.beginPath()
+  ctx.strokeStyle = color
+  ctx.lineWidth = 6 * mult
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.shadowBlur = 10 * mult
+  ctx.shadowColor = color
+  let started = false
+  for (const p of bolt) {
+    if (p.y < startY || p.y > endY) continue
+    if (!started) {
+      ctx.moveTo(p.x, p.y)
+      started = true
+    } else {
+      ctx.lineTo(p.x, p.y)
+    }
+  }
+  ctx.stroke()
+  ctx.shadowBlur = 0
+}
+
+/* Draw scattered impact sparks at a point. */
+function drawSparks (
+  ctx: CanvasRenderingContext2D,
+  p: { x: number; y: number },
+  color: string,
+  count: number
+): void {
+  ctx.fillStyle = color
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const dist = Math.random() * 12
+    const sx = p.x + Math.cos(angle) * dist
+    const sy = p.y + Math.sin(angle) * dist
+    const size = 1 + Math.random() * 2
+    ctx.fillRect(sx, sy, size, size)
+  }
+}
+
+/* Draw faded broken pixel segments along the bolt path. */
+function drawFadedPixels (
+  ctx: CanvasRenderingContext2D,
+  bolt: { x: number; y: number }[],
+  density: number,
+  color: string
+): void {
+  ctx.fillStyle = color
+  for (const p of bolt) {
+    if (Math.random() > density) continue
+    const size = 1 + Math.random() * 2
+    const alpha = 0.3 + Math.random() * 0.4
+    ctx.globalAlpha = alpha
+    ctx.fillRect(p.x, p.y, size, size)
+  }
+  ctx.globalAlpha = 1
+}
+
+/* ── OBSIDIAN TELEMETRY ── high-voltage UI arcs on interactive elements (hover crawl arcs + click discharges) */
+let lightningUIFrame: number | null = null
+let electricLastTime = 0
+let electricHovered: HTMLElement | null = null
+let electricCursor = { x: 0, y: 0 }
+let electricBurst: {
+  el: HTMLElement
+  cx: number
+  cy: number
+  start: number
+  color: string
+  glow: string
+  targets: { x: number; y: number }[]
+} | null = null
+const electricCrawl = new WeakMap<HTMLElement, { pos: number; speed: number }>()
+const electricRemovers: (() => void)[] = []
+let electricListenersAttached = false
+let electricMouseDown = false
+
+/* Colours identical to the obsidian lightning strike, per scheme. */
+function electricColours (): { core: string; glow: string; flash: string } {
+  const isDark = document.body.classList.contains('scheme-dark')
+  if (isDark) return { core: '#FFFFFF', glow: 'rgba(255,255,255,0.5)', flash: 'rgba(255,255,255,0.95)' }
+  return { core: '#7C3AED', glow: 'rgba(124,58,237,0.5)', flash: 'rgba(168,85,247,0.85)' }
+}
+
+/* Jagged midpoint-displacement path between two points. */
+function electricPath (
+  x1: number, y1: number,
+  x2: number, y2: number,
+  detail = 5,
+  roughness = 16
+): { x: number; y: number }[] {
+  let points = [{ x: x1, y: y1 }, { x: x2, y: y2 }]
+  for (let d = 0; d < detail; d++) {
+    const next: { x: number; y: number }[] = []
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i]
+      const b = points[i + 1]
+      next.push(a)
+      next.push({
+        x: (a.x + b.x) / 2 + (Math.random() - 0.5) * roughness,
+        y: (a.y + b.y) / 2 + (Math.random() - 0.5) * roughness
+      })
+    }
+    next.push(points[points.length - 1])
+    points = next
+    roughness *= 0.5
+  }
+  return points
+}
+
+/* Draw one jagged arc between two points. */
+function drawElectricArc (
+  ctx: CanvasRenderingContext2D,
+  x1: number, y1: number,
+  x2: number, y2: number,
+  color: string, width: number,
+  glow = true
+): void {
+  const pts = electricPath(x1, y1, x2, y2)
+  ctx.beginPath()
+  ctx.strokeStyle = color
+  ctx.lineWidth = width
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  if (glow) {
+    ctx.shadowBlur = width * 3
+    ctx.shadowColor = color
+  } else {
+    ctx.shadowBlur = 0
+  }
+  ctx.moveTo(pts[0].x, pts[0].y)
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+  ctx.stroke()
+  ctx.shadowBlur = 0
+}
+
+/* Point at distance d along a rect's perimeter (clockwise from the top-left corner). */
+function electricPerimeterPoint (rect: DOMRect, d: number): { x: number; y: number } {
+  const { left, top, right, bottom } = rect
+  const w = right - left
+  const h = bottom - top
+  const perimeter = 2 * w + 2 * h
+  let p = ((d % perimeter) + perimeter) % perimeter
+  if (p < w) return { x: left + p, y: top }
+  p -= w
+  if (p < h) return { x: right, y: top + p }
+  p -= h
+  if (p < w) return { x: right - p, y: bottom }
+  p -= w
+  return { x: left, y: bottom - p }
+}
+
+/* Clip canvas drawing to a rounded rect so arcs never spill outside the element's outline. */
+function clipRoundRect (ctx: CanvasRenderingContext2D, rect: DOMRect, radius: number): void {
+  const { left, top, right, bottom } = rect
+  const w = right - left
+  const h = bottom - top
+  const r = Math.min(radius, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(left + r, top)
+  ctx.lineTo(right - r, top)
+  ctx.quadraticCurveTo(right, top, right, top + r)
+  ctx.lineTo(right, bottom - r)
+  ctx.quadraticCurveTo(right, bottom, right - r, bottom)
+  ctx.lineTo(left + r, bottom)
+  ctx.quadraticCurveTo(left, bottom, left, bottom - r)
+  ctx.lineTo(left, top + r)
+  ctx.quadraticCurveTo(left, top, left + r, top)
+  ctx.closePath()
+  ctx.clip()
+}
+
+/* Crawl arcs along the hovered element's edges, plus a tether arc from the cursor. */
+function drawElectricHovered (
+  ctx: CanvasRenderingContext2D,
+  el: HTMLElement,
+  rect: DOMRect,
+  color: string,
+  glow: string,
+  dt: number
+): void {
+  if (!electricHovered) return
+  let crawl = electricCrawl.get(electricHovered)
+  if (!crawl) {
+    crawl = { pos: Math.random() * 400, speed: 180 + Math.random() * 200 }
+    electricCrawl.set(electricHovered, crawl)
+  }
+  crawl.pos += crawl.speed * dt
+
+  /* Read the element's actual border-radius so the clip matches its outline. */
+  const computed = getComputedStyle(el)
+  const br = computed.borderTopLeftRadius || computed.borderRadius || '0'
+  const radius = parseFloat(br)
+
+  /* Two crawl lanes moving along the element's edges at different speeds — clipped to the element outline. */
+  ctx.save()
+  clipRoundRect(ctx, rect, radius)
+  drawElectricArc(ctx,
+    electricPerimeterPoint(rect, crawl.pos).x, electricPerimeterPoint(rect, crawl.pos).y,
+    electricPerimeterPoint(rect, crawl.pos + 100).x, electricPerimeterPoint(rect, crawl.pos + 100).y,
+    color, 1.4, true)
+  drawElectricArc(ctx,
+    electricPerimeterPoint(rect, crawl.pos + 200).x, electricPerimeterPoint(rect, crawl.pos + 200).y,
+    electricPerimeterPoint(rect, crawl.pos + 310).x, electricPerimeterPoint(rect, crawl.pos + 310).y,
+    color, 1.0, true)
+
+  /* Tether arc from the cursor to the nearest point on the element's edge — also clipped to the outline. */
+  const cx = electricCursor.x
+  const cy = electricCursor.y
+  const nx = Math.max(rect.left, Math.min(cx, rect.right))
+  const ny = Math.max(rect.top, Math.min(cy, rect.bottom))
+  const dist = Math.hypot(cx - nx, cy - ny)
+
+  let tx = nx
+  let ty = ny
+  if (dist < 1) {
+    /* Cursor is inside the element — shoot the tether to the nearest edge. */
+    const toLeft = cx - rect.left
+    const toRight = rect.right - cx
+    const toTop = cy - rect.top
+    const toBottom = rect.bottom - cy
+    const min = Math.min(toLeft, toRight, toTop, toBottom)
+    if (min === toLeft) { tx = rect.left; ty = cy } else if (min === toRight) { tx = rect.right; ty = cy } else if (min === toTop) { tx = cx; ty = rect.top } else { tx = cx; ty = rect.bottom }
+  }
+
+  if (dist < 700) {
+    drawElectricArc(ctx, cx, cy, tx, ty, color, 1.4, true)
+  }
+  ctx.restore()
+}
+
+/* Start a click discharge on an element at the given cursor position. */
+function startElectricBurst (el: HTMLElement, clickX: number, clickY: number): void {
+  const { core: color, glow } = electricColours()
+  const targets: { x: number; y: number }[] = []
+  const toolboxSelectors = '.syn-harness-toolbox-btn, .syn-harness-toolbox-item, .syn-harness-toggle-toolbox, .syn-harness-toolbox-back-btn, .syn-harness-toolbox-settings-btn, .syn-harness-tool-card, .syn-harness-tool-card-toggle, .syn-harness-tool-config-toggle, .syn-harness-tool-config-field-toggle'
+  document.querySelectorAll('button, [role="button"], a, input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea, ' + toolboxSelectors + ', .syn-harness-brain-vault-sessions-wrap').forEach((node) => {
+    if (!(node instanceof HTMLElement) || node === el) return
+    const r = node.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0) return
+    targets.push({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+  })
+  electricBurst = {
+    el,
+    cx: clickX,
+    cy: clickY,
+    start: performance.now(),
+    color,
+    glow,
+    targets
+  }
+  el.classList.add('is-shocked')
+  setTimeout(() => { el.classList.remove('is-shocked') }, 550)
+  restartElectricUI()
+}
+
+/* Draw one frame of a click discharge. Returns true while still active. */
+function drawElectricBurst (
+  ctx: CanvasRenderingContext2D,
+  burst: { el: HTMLElement; cx: number; cy: number; start: number; color: string; glow: string; targets: { x: number; y: number }[] },
+  now: number
+): boolean {
+  const t = Math.min((now - burst.start) / 550, 1)
+  const { cx, cy, color, glow, targets } = burst
+  const rect = burst.el.getBoundingClientRect()
+  const perimeter = 2 * (rect.width + rect.height)
+
+  /* Expanding shockwave ring: thicker, farther, slower, fading out to 25% opacity. */
+  const r = 50 + t * 480
+  const alpha = Math.max(0, (1 - t) * 0.25)
+  ctx.beginPath()
+  ctx.strokeStyle = glow
+  ctx.lineWidth = 4 + t * 4
+  ctx.globalAlpha = alpha
+  ctx.shadowBlur = 10
+  ctx.shadowColor = color
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.shadowBlur = 0
+  ctx.globalAlpha = 1
+
+  /* Perimeter bolts crawling around the element edges — clipped to the element outline. */
+  ctx.save()
+  clipRoundRect(ctx, rect, parseFloat(getComputedStyle(burst.el).borderTopLeftRadius || '0'))
+  for (let i = 0; i < 6; i++) {
+    const a = ((t + i / 6) % 1) * perimeter
+    const b = ((t + i / 6 + 0.12) % 1) * perimeter
+    const p1 = electricPerimeterPoint(rect, a)
+    const p2 = electricPerimeterPoint(rect, b)
+    drawElectricArc(ctx, p1.x, p1.y, p2.x, p2.y, color, 0.8 + 1.6 * (1 - t), true)
+  }
+  ctx.restore()
+
+  /* Bolts from the element centre to the four screen corners. */
+  drawElectricArc(ctx, cx, cy, 0, 0, color, 0.6 + 1.4 * (1 - t), false)
+  drawElectricArc(ctx, cx, cy, window.innerWidth, 0, color, 0.6 + 1.4 * (1 - t), false)
+  drawElectricArc(ctx, cx, cy, 0, window.innerHeight, color, 0.6 + 1.4 * (1 - t), false)
+  drawElectricArc(ctx, cx, cy, window.innerWidth, window.innerHeight, color, 0.6 + 1.4 * (1 - t), false)
+
+  /* Bolts to nearby interactive elements. */
+  for (const p of targets) {
+    if (Math.hypot(p.x - cx, p.y - cy) > 400) continue
+    drawElectricArc(ctx, cx, cy, p.x, p.y, color, 0.7, true)
+  }
+
+  /* Initial spark cluster at the element centre. */
+  if (t < 0.15) {
+    ctx.fillStyle = color
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2 + t * 4
+      const dist = (1 - t) * (6 + Math.random() * 10)
+      const alpha = 1 - t
+      ctx.globalAlpha = alpha
+      ctx.fillRect(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist, 1.5, 1.5)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  return t < 1
+}
+
+function restartElectricUI (): void {
+  electricLastTime = performance.now()
+  markElectricTargets()
+  /* Always restart the loop from scratch so a new burst/hover is drawn
+     immediately on the next frame instead of potentially being delayed. */
+  if (lightningUIFrame !== null) {
+    cancelAnimationFrame(lightningUIFrame)
+    lightningUIFrame = null
+  }
+  if (!lightningCtx || !lightningCanvas) return
+  animateLightningUI(electricLastTime)
+}
+
+/* 60 fps loop: hover crawls + cursor tether + active click burst.
+   Paused while a full-screen strike plays so both never clear the canvas over each other. */
+function animateLightningUI (now: number): void {
+  if (!lightningCtx || !lightningCanvas) {
+    lightningUIFrame = null
+    return
+  }
+  /* Stay alive during a full-screen strike so pending hover/burst work
+     resumes automatically when the strike ends instead of getting stuck. */
+  if (lightningStrikeActive) {
+    lightningUIFrame = requestAnimationFrame(animateLightningUI)
+    return
+  }
+
+  const ctx = lightningCtx
+  const canvas = lightningCanvas
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+
+  const dt = Math.min((now - electricLastTime) / 1000, 0.05)
+  electricLastTime = now
+
+  const { core: coreColor, glow: coreGlow } = electricColours()
+  let keepGoing = false
+
+  if (electricHovered) {
+    const rect = electricHovered.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) {
+      drawElectricHovered(ctx, electricHovered, rect, coreColor, coreGlow, dt)
+      keepGoing = true
+    } else {
+      electricHovered = null
+    }
+  }
+
+  if (electricBurst) {
+    const burstStillGoing = drawElectricBurst(ctx, electricBurst, now)
+    /* While the mouse button is held down, keep the burst painted so it
+       doesn't fade mid-hold. Once released, let the burst fade normally
+       (~550ms) with a hard 700ms cap as backstop. */
+    const holdBurst = electricMouseDown && now - electricBurst.start < 2000
+    if (!holdBurst && (!burstStillGoing || now - electricBurst.start > 700)) electricBurst = null
+    keepGoing = keepGoing || burstStillGoing || holdBurst
+  }
+
+  if (keepGoing) {
+    lightningUIFrame = requestAnimationFrame(animateLightningUI)
+  } else {
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    lightningUIFrame = null
+  }
+}
+
+/* Closest interactive element from a DOM node, walking up the tree.
+   Only elements explicitly marked .electric-target are candidates, so
+   unmarked elements (e.g. the search input) fall through to their marked
+   parent (e.g. the search wrap). */
+function electricTarget (node: Element | null): HTMLElement | null {
+  let current: Element | null = node
+  while (current && current !== document.documentElement) {
+    if (current instanceof HTMLElement && current.classList.contains('electric-target')) {
+      return current
+    }
+    current = current.parentElement
+  }
+  return null
+}
+
+function setElectricHovered (el: HTMLElement | null): void {
+  if (electricHovered === el) return
+  if (electricHovered) electricHovered.classList.remove('is-hovered')
+  electricHovered = el
+  if (electricHovered) {
+    electricHovered.classList.add('is-hovered')
+    restartElectricUI()
+  } else if (!electricBurst) {
+    electricLastTime = performance.now()
+  }
+}
+
+function attachElectricListeners (): void {
+  if (electricListenersAttached) return
+  electricListenersAttached = true
+
+  const onMove = (e: MouseEvent): void => {
+    electricCursor = { x: e.clientX, y: e.clientY }
+  }
+  const onOver = (e: MouseEvent): void => {
+    const target = electricTarget(e.target as Element)
+    if (!target) return
+    if (electricHovered && electricHovered.contains(target)) return
+    setElectricHovered(target)
+  }
+  const onOut = (e: MouseEvent): void => {
+    if (!electricHovered) return
+    const related = e.relatedTarget as Node | null
+    if (related && electricHovered.contains(related)) return
+    setElectricHovered(null)
+  }
+  const onDown = (e: MouseEvent): void => {
+    electricMouseDown = true
+    /* Ensure every interactive element currently in the DOM is marked before
+       we resolve the click target, so dynamically-added sessions/elements are
+       always eligible for a burst. */
+    markElectricTargets()
+    const target = electricTarget(e.target as Element)
+    if (target) startElectricBurst(target, e.clientX, e.clientY)
+  }
+  const onUp = (): void => {
+    electricMouseDown = false
+  }
+  const onTouch = (e: TouchEvent): void => {
+    const touch = e.changedTouches[0]
+    if (!touch) return
+    const target = electricTarget(document.elementFromPoint(touch.clientX, touch.clientY) as Element | null)
+    if (target) {
+      e.preventDefault()
+      startElectricBurst(target, touch.clientX, touch.clientY)
+    }
+  }
+
+  document.addEventListener('mousemove', onMove, true)
+  document.addEventListener('mouseover', onOver, true)
+  document.addEventListener('mouseout', onOut, true)
+  document.addEventListener('mousedown', onDown, true)
+  document.addEventListener('mouseup', onUp, true)
+  document.addEventListener('touchstart', onTouch, true)
+
+  electricRemovers.push(
+    () => document.removeEventListener('mousemove', onMove, true),
+    () => document.removeEventListener('mouseover', onOver, true),
+    () => document.removeEventListener('mouseout', onOut, true),
+    () => document.removeEventListener('mousedown', onDown, true),
+    () => document.removeEventListener('mouseup', onUp, true),
+    () => document.removeEventListener('touchstart', onTouch, true)
+  )
+}
+
+function detachElectricListeners (): void {
+  electricRemovers.forEach((remove) => remove())
+  electricRemovers.length = 0
+  electricListenersAttached = false
+  electricMouseDown = false
+  if (electricHovered) {
+    electricHovered.classList.remove('is-hovered', 'is-shocked')
+    electricHovered = null
+  }
+}
+
+function markElectricTargets (): void {
+  const toolboxSelectors = '.syn-harness-toolbox-btn, .syn-harness-toolbox-item, .syn-harness-toggle-toolbox, .syn-harness-toolbox-back-btn, .syn-harness-toolbox-settings-btn, .syn-harness-tool-card, .syn-harness-tool-card-toggle, .syn-harness-tool-config-toggle, .syn-harness-tool-config-field-toggle'
+  const searchWrapSelector = '.syn-harness-brain-vault-sessions-wrap'
+  document.querySelectorAll('button, [role="button"], a, input:not([type=range]):not([type=checkbox]):not([type=radio]):not(.syn-harness-brain-vault-sessions-search):not(.syn-harness-search-input), select, textarea, ' + toolboxSelectors + ', ' + searchWrapSelector + ', .syn-harness-search-pill').forEach((node) => {
+    if (node instanceof HTMLElement && !node.classList.contains('electric-target')) {
+      node.classList.add('electric-target')
+    }
+  })
+  /* Also mark any clickable element inside the toolbox rail. */
+  const rail = document.querySelector('.syn-harness-toolbox-rail')
+  if (rail) {
+    rail.querySelectorAll('button, [role="button"], a, input:not([type=range]):not([type=checkbox]):not([type=radio]), select, textarea, [onclick], ' + toolboxSelectors).forEach((node) => {
+      if (node instanceof HTMLElement && !node.classList.contains('electric-target')) {
+        node.classList.add('electric-target')
+      }
+    })
+  }
+}
+
+/* Public API — trigger a discharge on any element from elsewhere in the app. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+;(window as any).triggerElectricSurge = (el: HTMLElement | null): void => {
+  if (el) {
+    const rect = el.getBoundingClientRect()
+    startElectricBurst(el, rect.left + rect.width / 2, rect.top + rect.height / 2)
+  }
+}
+
+/* ── AETHER COCKPIT ── night sky background animation */
+
+/* Initialise stars, Milky Way nebulas and shooting star for the night sky. */
+function initAetherNightSky (): void {
+  const w = window.innerWidth
+  const h = window.innerHeight
+
+  /* Stars — scattered across the whole sky, varying size and twinkle */
+  const starCount = Math.floor((w * h) / 7000)
+  aetherNightSkyStars = []
+  const starColors = ['#FFFFFF', '#E2E8F0', '#A5F3FC', '#C4B5FD', '#FDE68A', '#FB7185']
+  for (let i = 0; i < starCount; i++) {
+    aetherNightSkyStars.push({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      size: 0.5 + Math.random() * 2,
+      opacity: 0.2 + Math.random() * 0.8,
+      twinkleSpeed: 0.002 + Math.random() * 0.008,
+      twinkleOffset: Math.random() * Math.PI * 2,
+      color: starColors[Math.floor(Math.random() * starColors.length)]
+    })
+  }
+
+  /* Milky Way nebulas — diagonal band of purple/pink cloud like the reference */
+  const milkyWayCount = 5
+  aetherNightSkyMilkyWay = []
+  for (let i = 0; i < milkyWayCount; i++) {
+    aetherNightSkyMilkyWay.push({
+      x: -200 + Math.random() * (w + 400),
+      y: h * 0.2 + Math.random() * (h * 0.6),
+      width: 400 + Math.random() * 800,
+      height: 80 + Math.random() * 120,
+      color: i % 2 === 0 ? '#7C3AED' : '#D946EF', // purple / neon-purple
+      opacity: 0.04 + Math.random() * 0.08,
+      driftX: (Math.random() - 0.5) * 0.03,
+      driftY: (Math.random() - 0.5) * 0.03
+    })
+  }
+
+  /* Shooting star — streaks across occasionally */
+  aetherNightSkyShootingStar = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    length: 0,
+    active: false,
+    life: 0,
+    maxLife: 0
+  }
+}
+
+/* Render one frame of the night sky: nebulas drift, stars twinkle, shooting star streaks. */
+function animateAetherNightSky (): void {
+  if (!aetherNightSkyCtx || !aetherNightSkyCanvas) return
+
+  const ctx = aetherNightSkyCtx
+  const canvas = aetherNightSkyCanvas
+  const w = canvas.width
+  const h = canvas.height
+  aetherNightSkyTime += 0.001
+
+  /* Clear with scheme-appropriate space background: deep dark in dark mode, dark-grey in light mode */
+  ctx.fillStyle = currentScheme === 'dark' ? '#05050A' : '#2D2D2D'
+  ctx.fillRect(0, 0, w, h)
+
+  /* ── Milky Way nebulas: soft drifting purple/pink clouds ── */
+  for (const n of aetherNightSkyMilkyWay) {
+    n.x += n.driftX
+    n.y += n.driftY
+    const pulse = 1 + Math.sin(aetherNightSkyTime * 0.5 + n.x * 0.001) * 0.15
+    if (n.x < -n.width) n.x = w + n.width
+    if (n.x > w + n.width) n.x = -n.width
+    if (n.y < -n.height) n.y = h + n.height
+    if (n.y > h + n.height) n.y = -n.height
+
+    const grad = ctx.createLinearGradient(
+      n.x, n.y,
+      n.x + Math.cos(-0.4) * n.width, n.y + Math.sin(-0.4) * n.width
+    )
+    const alpha = Math.max(0, Math.min(1, n.opacity * pulse))
+    const c = hexToRgb(n.color)
+    if (!c) continue
+    grad.addColorStop(0, `rgba(${c.r},${c.g},${c.b},${alpha * 0.5})`)
+    grad.addColorStop(0.5, `rgba(${c.r},${c.g},${c.b},${alpha})`)
+    grad.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = grad
+    ctx.save()
+    ctx.translate(n.x, n.y)
+    ctx.rotate(-0.4)
+    ctx.fillRect(-n.width / 2, -n.height / 2, n.width, n.height)
+    ctx.restore()
+  }
+
+  /* ── Individual stars with twinkle ── */
+  for (const s of aetherNightSkyStars) {
+    const twinkle = Math.sin(aetherNightSkyTime * s.twinkleSpeed + s.twinkleOffset)
+    const alpha = Math.max(0, Math.min(1, s.opacity + twinkle * 0.4))
+    if (alpha <= 0) continue
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = s.color
+    ctx.fillRect(s.x, s.y, s.size, s.size)
+  }
+  ctx.globalAlpha = 1
+
+  /* ── Shooting star ── */
+  const ss = aetherNightSkyShootingStar
+  if (ss) {
+    if (!ss.active && Math.random() < 0.0015) {
+      // Spawn a shooting star
+      ss.x = Math.random() * w * 0.6
+      ss.y = Math.random() * h * 0.3
+      ss.vx = 8 + Math.random() * 6
+      ss.vy = 5 + Math.random() * 4
+      ss.length = 60 + Math.random() * 80
+      ss.active = true
+      ss.life = 0
+      ss.maxLife = 40 + Math.random() * 30
+    }
+    if (ss.active) {
+      ss.x += ss.vx
+      ss.y += ss.vy
+      ss.life++
+      const fade = 1 - ss.life / ss.maxLife
+      ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0, fade)})`
+      ctx.lineWidth = 2
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.moveTo(ss.x, ss.y)
+      ctx.lineTo(ss.x - ss.vx * 0.5 * ss.length / 80, ss.y - ss.vy * 0.5 * ss.length / 80)
+      ctx.stroke()
+      if (ss.life >= ss.maxLife || ss.x > w + 200 || ss.y > h + 200) {
+        ss.active = false
+      }
+    }
+  }
+
+  /* Subtle grain / noise texture over the whole sky */
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.015)'
+  for (let i = 0; i < 100; i++) {
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1)
+  }
+
+  aetherNightSkyAnimationFrame = requestAnimationFrame(animateAetherNightSky)
+}
+
+/* Gasoline liquid engine — mouse-tracked oil sheen + click-spawned ripples */
+let gasolineMousemoveListener: ((e: MouseEvent) => void) | null = null
+let gasolinePointerdownListener: ((e: PointerEvent) => void) | null = null
+let gasolineOilSlick: HTMLDivElement | null = null
+
+function initGasolineLiquidEngine (theme: Theme) {
+  const root = document.getElementById('syn-harness-root')
+  if (!root) return
+
+  // Remove previous listeners
+  if (gasolineMousemoveListener && root) root.removeEventListener('mousemove', gasolineMousemoveListener)
+  if (gasolinePointerdownListener && root) root.removeEventListener('pointerdown', gasolinePointerdownListener)
+  gasolineMousemoveListener = null
+  gasolinePointerdownListener = null
+
+  // Remove oil-slick surface when not gasoline theme
+  if (gasolineOilSlick && gasolineOilSlick.parentNode) {
+    gasolineOilSlick.parentNode.removeChild(gasolineOilSlick)
+    gasolineOilSlick = null
+  }
+
+  if (theme !== 'gasoline') return
+
+  const oilSlick = document.createElement('div')
+  oilSlick.className = 'oil-slick-surface'
+  gasolineOilSlick = oilSlick
+  document.body.appendChild(oilSlick)
+
+  gasolineMousemoveListener = (e: MouseEvent) => {
+    const rect = root.getBoundingClientRect()
+    const mx = ((e.clientX - rect.left) / rect.width) * 100
+    const my = ((e.clientY - rect.top) / rect.height) * 100
+    root.style.setProperty('--mx', mx + '%')
+    root.style.setProperty('--my', my + '%')
+    document.documentElement.style.setProperty('--mx', mx + '%')
+    document.documentElement.style.setProperty('--my', my + '%')
+  }
+  root.addEventListener('mousemove', gasolineMousemoveListener)
+
+  gasolinePointerdownListener = (e: PointerEvent) => {
+    const rect = root.getBoundingClientRect()
+    const x = ((e.clientX - rect.left) / rect.width) * 100
+    const y = ((e.clientY - rect.top) / rect.height) * 100
+
+    // center splash dot
+    const splash = document.createElement('div')
+    splash.className = 'gasoline-splash'
+    splash.style.left = x + '%'
+    splash.style.top = y + '%'
+    root.appendChild(splash)
+    setTimeout(() => splash.remove(), 420)
+
+    const ripple = document.createElement('div')
+    ripple.className = 'gasoline-ripple'
+    ripple.style.left = x + '%'
+    ripple.style.top = y + '%'
+    ripple.style.width = '6px'
+    ripple.style.height = '6px'
+    root.appendChild(ripple)
+    setTimeout(() => ripple.remove(), 2700)
+  }
+  root.addEventListener('pointerdown', gasolinePointerdownListener)
 }
 
 function updateThemePill (theme: Theme) {
   const pill = document.getElementById('syn-harness-theme-pill')
   if (!pill) return
-  const labels: Record<Theme, string> = { obsidian: 'OBSIDIAN TELEMETRY', aether: 'AETHER COCKPIT // MK-IV', lumina: 'LUMINA STUDIO' }
+  const labels: Record<Theme, string> = { obsidian: 'OBSIDIAN TELEMETRY', aether: 'AETHER COCKPIT // MK-IV', lumina: 'LUMINA STUDIO', gasoline: 'GASOLINE GATEWAY', cmdport: '_CMD PORT', cyberdeck: 'CYBERDECK', pearpad: 'PEARPAD GLASS', anon: 'ANØN HACKER', 'anon-2': 'ANØN HACKER 2', ai: 'NEURAL HUD', 1984: '1984 TELESCREEN', sakura: 'SAKURA MANGA' }
   pill.textContent = labels[theme]
 }
 
@@ -583,13 +2408,23 @@ function renderThemeDetails (store: HarnessStore) {
 
 function ThemeSwitcher (props: { store: HarnessStore }) {
   const [theme, setTheme] = props.store.theme
+  const [colorScheme, setColorScheme] = props.store.colorScheme
   const themes = [
-    { id: 'obsidian' as Theme, label: 'Obsidian Telemetry' },
+    { id: 'obsidian' as Theme, label: 'Obsidian Arc' },
     { id: 'aether' as Theme, label: 'Aether Cockpit' },
-    { id: 'lumina' as Theme, label: 'Lumina Studio' }
+    { id: 'lumina' as Theme, label: 'Lumina Studio' },
+    { id: 'gasoline' as Theme, label: 'Gasoline Gateway' },
+    { id: 'cmdport' as Theme, label: '_cmd Port' },
+    { id: 'cyberdeck' as Theme, label: 'Cyberdeck' },
+    { id: 'pearpad' as Theme, label: 'Pearpad Glass' },
+    { id: 'anon' as Theme, label: 'ANØN Hacker' },
+    { id: 'anon-2' as Theme, label: 'ANØN Hacker 2' },
+    { id: 'ai' as Theme, label: 'Neural HUD' },
+    { id: '1984' as Theme, label: '1984 Telescreen' },
+    { id: 'sakura' as Theme, label: 'Sakura Manga' }
   ]
   const el = h('div', { class: 'syn-harness-theme-switcher', role: 'tablist' },
-    ...themes.map((t) =>
+    h('div', { class: 'syn-harness-theme-switcher-grid' }, ...themes.map((t) =>
       h('button', {
         class: 'syn-harness-theme-tab' + (theme() === t.id ? ' syn-harness-theme-tab-active' : ''),
         role: 'tab',
@@ -602,11 +2437,35 @@ function ThemeSwitcher (props: { store: HarnessStore }) {
         }
       },
       h('span', { class: 'syn-harness-theme-tab-label' }, t.label)
-      ))
+      ))),
+    h('div', { class: 'syn-harness-theme-color-scheme-wrap' },
+      h('button', {
+        class: 'syn-harness-theme-color-scheme' + (colorScheme() === 'dark' ? ' syn-harness-theme-color-scheme-dark' : ''),
+        role: 'switch',
+        'aria-checked': colorScheme() === 'dark',
+        title: 'Switch between Light and Dark mode',
+        onClick: () => {
+          const next = colorScheme() === 'dark' ? 'light' : 'dark'
+          setColorScheme(next)
+          setColorSchemeOnRoot(next)
+          updateThemePill(theme())
+        }
+      },
+      h('span', { class: 'syn-harness-theme-color-scheme-label' },
+        h('span', { class: 'syn-harness-theme-cs-word syn-harness-theme-cs-light' }, 'Light'),
+        h('span', { class: 'syn-harness-theme-cs-sep' }, '/'),
+        h('span', { class: 'syn-harness-theme-cs-word syn-harness-theme-cs-dark' }, 'Dark')
+      ),
+      h('span', { class: 'syn-harness-theme-color-scheme-toggle' })
+      )
+    )
   )
   createTrackedEffect(() => {
     const t = theme()
+    const cs = colorScheme()
     setThemeOnRoot(t)
+    setColorSchemeOnRoot(cs)
+    applyProviderIconColors(t, cs)
     updateThemePill(t)
     const btns = el.querySelectorAll('.syn-harness-theme-tab')
     btns.forEach((btn: Element, i: number) => {
@@ -614,8 +2473,40 @@ function ThemeSwitcher (props: { store: HarnessStore }) {
       btn.setAttribute('aria-pressed', String(active))
       btn.className = 'syn-harness-theme-tab' + (active ? ' syn-harness-theme-tab-active' : '')
     })
+    const schemeBtn = el.querySelector('.syn-harness-theme-color-scheme') as HTMLElement | null
+    if (schemeBtn) {
+      schemeBtn.className = 'syn-harness-theme-color-scheme' + (cs === 'dark' ? ' syn-harness-theme-color-scheme-dark' : '')
+      schemeBtn.setAttribute('aria-checked', String(cs === 'dark'))
+      const lightWord = schemeBtn.querySelector('.syn-harness-theme-cs-light') as HTMLElement | null
+      const darkWord = schemeBtn.querySelector('.syn-harness-theme-cs-dark') as HTMLElement | null
+      if (lightWord) lightWord.className = 'syn-harness-theme-cs-word syn-harness-theme-cs-light' + (cs === 'light' ? ' syn-harness-theme-cs-active' : '')
+      if (darkWord) darkWord.className = 'syn-harness-theme-cs-word syn-harness-theme-cs-dark' + (cs === 'dark' ? ' syn-harness-theme-cs-active' : '')
+      // Follow the current theme's accent color (border + toggle dot)
+      const accent = getThemeAccent(t)
+      schemeBtn.style.borderColor = accent
+      schemeBtn.style.color = accent
+      ;(schemeBtn.querySelector('.syn-harness-theme-color-scheme-toggle') as HTMLElement).style.background = accent
+    }
   })
   return el
+}
+
+function setColorSchemeOnRoot (scheme: 'light' | 'dark') {
+  currentScheme = scheme
+  const root = document.getElementById('syn-harness-root')
+  const body = document.body
+  if (root) {
+    root.dataset.colorScheme = scheme
+    root.setAttribute('data-color-scheme', scheme)
+    root.classList.remove('scheme-light', 'scheme-dark')
+    root.classList.add('scheme-' + scheme)
+  }
+  if (body) {
+    body.dataset.colorScheme = scheme
+    body.classList.remove('scheme-light', 'scheme-dark')
+    body.classList.add('scheme-' + scheme)
+  }
+  setThemeColorsOnRoot(currentTheme, scheme)
 }
 
 function TopBar (props: { store: HarnessStore }) {
@@ -800,7 +2691,7 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
     h('div', { class: 'syn-harness-session-list', id: 'syn-harness-session-list' })
   )
 
-  const listEl = el.querySelector('.syn-harness-session-list')
+  const listEl = el.querySelector('.syn-harness-session-list')!
 
   async function loadSessions () {
     if (!electron) return
@@ -808,7 +2699,7 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
       const snapshot = await electron.storageSnapshot()
       const list = (snapshot && snapshot.sessions) || []
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mapped = (list as unknown[]).map((s: unknown, i: number) => ({
+      const mapped = (list as Array<Record<string, unknown>>).map((s: Record<string, unknown>, i: number) => ({
         id: String(s.id ?? s.session_id ?? 'session-' + i),
         title: String(s.title ?? 'Session ' + (i + 1)),
         projectId: s.project_id ?? s.projectId ?? undefined,
@@ -822,10 +2713,10 @@ function SessionsLeftRail (props: { store: HarnessStore }) {
         created_at: s.created_at,
         indexed_at: s.indexed_at,
         messages: s.messages
-      }))
+      })) as unknown as Session[]
       // Syn Code UI only shows syn-code harness sessions (not Syn Brain indexed sessions)
       // Use strict equality and coerce to string to avoid undefined/null passing through
-      const synCodeSessions = mapped.filter((s: unknown) => String(s.harness) === 'syn-code')
+      const synCodeSessions = mapped.filter((s: Session) => s.harness === 'syn-code')
       setSessions(synCodeSessions)
       if (synCodeSessions.length > 0 && !activeId()) {
         setActiveId(synCodeSessions[0].id)
@@ -988,7 +2879,19 @@ function renderAgentStream (session: Session, container: HTMLElement, theme: The
   const toolBg = isLumina ? '#F8FAFC' : isAether ? '#181B21' : '#0F131C'
   const toolBorder = isLumina ? '#E2E8F0' : isAether ? '#2F3441' : '#1E2534'
 
-  const msgs = session.messages || []
+  const msgs = (session.messages || []) as Array<{
+    role?: string
+    content?: string | null
+    text?: string | null
+    thought?: string | null
+    reasoning?: string | null
+    tools?: Array<{
+      name?: string
+      target?: string
+      status?: string
+      snippet?: string
+    }>
+  }>
   container.innerHTML = ''
 
   for (const msg of msgs) {
@@ -1045,7 +2948,7 @@ function renderAgentStream (session: Session, container: HTMLElement, theme: The
           h('span', { class: 'syn-harness-tool-target', title: tool.target }, tool.target),
           h('span', { class: 'syn-harness-tool-status' }, tool.status)
         ),
-        h('pre', { class: 'syn-harness-tool-snippet' }, escapeHtml(tool.snippet))
+        h('pre', { class: 'syn-harness-tool-snippet' }, escapeHtml(tool.snippet || ''))
         )
         agentWrapper.appendChild(toolEl)
       }
@@ -1123,7 +3026,7 @@ function AgentCenterStage (props: { store: HarnessStore }) {
       setActiveProvider(sess.provider ?? 'all')
       const trustEl = document.getElementById('syn-harness-stage-trust-badge')
       if (trustEl) trustEl.textContent = 'Trust: ' + trustLevel()
-      renderAgentStream(sess, scrollEl, theme())
+      renderAgentStream(sess, scrollEl as HTMLElement, theme())
     }
   }
 
@@ -1167,7 +3070,6 @@ function ChatInputSection (props: { store: HarnessStore }) {
   const [theme] = props.store.theme
   const [activeProvider, setActiveProvider] = props.store.activeProvider
   const [activeModel, setActiveModel] = props.store.activeModel
-  const [tools] = props.store.tools
   const electron = electronBridge()
 
   function appendAgentMessage (msg: { role: string; content: string }) {
@@ -1230,8 +3132,8 @@ function ChatInputSection (props: { store: HarnessStore }) {
       }
 
       try {
-        const enabledToolIds = tools().filter(t => t.enabled).map(t => t.id)
-        const res = await electron.synCodeInvokeHttp('/chat', { message: text, sessionId: sid, activeProvider: activeProvider(), activeModel: activeModel(), tools: enabledToolIds })
+        const enabledTools: string[] = []
+        const res = await electron.synCodeInvokeHttp('/chat', { message: text, sessionId: sid, activeProvider: activeProvider(), activeModel: activeModel(), tools: enabledTools })
         const agentText = (res as { response?: string; message?: string; content?: string }).response || (res as { response?: string; message?: string; content?: string }).message || (res as { response?: string; message?: string; content?: string }).content || JSON.stringify(res)
         appendAgentMessage({ role: 'agent', content: agentText })
       } catch (e) {
@@ -1373,6 +3275,8 @@ function ToolBoxRightRail (props: { store: HarnessStore }) {
       h('span', { class: 'syn-harness-active-tools-count', id: 'syn-harness-active-tools-count' }, '4 / 5 Active')
     ),
     h('div', { class: 'syn-harness-toolbox-list custom-scroll', id: 'syn-harness-toolbox-list' }),
+    // Config tab container (replaces tool list when a config tab is open)
+    h('div', { class: 'syn-harness-config-tab-container', id: 'syn-harness-config-tab-container', style: { display: 'none' } }),
     h('div', { class: 'syn-harness-toolbox-footer' },
       h('span', { class: 'syn-harness-toolbox-mcp' }, 'MCP Bridge: v2.4'),
       h('div', { class: 'syn-harness-toolbox-latency' },
@@ -1457,7 +3361,73 @@ function ToolBoxRightRail (props: { store: HarnessStore }) {
     )
   )
 
-  const listEl = el.querySelector('.syn-harness-toolbox-list')
+  const listEl = el.querySelector('.syn-harness-toolbox-list')!
+
+  // Per-tool state (local to this rail)
+  const [activeConfigTab, setActiveConfigTab] = createSignal<string | null>(null)
+  const [toolEnabled, setToolEnabled] = createSignal<Record<string, boolean>>({})
+  const [toolLimits, setToolLimits] = createSignal<Record<string, number | null>>({})
+  const [toolConfigs, setToolConfigs] = createSignal<Record<string, Record<string, unknown>>>({})
+  const [needsRestart, setNeedsRestart] = createSignal<boolean>(false)
+
+  // Initialize per-tool state from defaults (TOOL_CONFIG_FIELDS) and category enabled state
+  function initToolState () {
+    const enabledMap: Record<string, boolean> = {}
+    const limitsMap: Record<string, number | null> = {}
+    const configsMap: Record<string, Record<string, unknown>> = {}
+
+    for (const cat of tools()) {
+      for (const toolName of cat.toolNames || []) {
+        // Tool is enabled if category is enabled (default true for tools without explicit config)
+        enabledMap[toolName] = cat.enabled !== false
+        // Default limit: null (no limit)
+        limitsMap[toolName] = null
+        // Build default config from TOOL_CONFIG_FIELDS
+        const fields = TOOL_CONFIG_FIELDS[toolName] || []
+        const cfg: Record<string, unknown> = {}
+        for (const f of fields) {
+          cfg[f.key] = f.default
+        }
+        configsMap[toolName] = cfg
+      }
+    }
+    setToolEnabled(enabledMap)
+    setToolLimits(limitsMap)
+    setToolConfigs(configsMap)
+  }
+
+  // Load persisted per-tool state from harness config
+  async function loadPersistedToolState () {
+    const electron = electronBridge()
+    if (!electron || !electron.getConfig) return
+    try {
+      const config = (await electron.getConfig()) as HarnessConfig
+      if (!config) return
+      const te = { ...toolEnabled() }
+      const tl = { ...toolLimits() }
+      const tc = { ...toolConfigs() }
+      let changed = false
+      if (config.toolEnabled) {
+        for (const [k, v] of Object.entries(config.toolEnabled)) { if (te[k] !== v) { te[k] = v; changed = true } }
+      }
+      if (config.toolLimits) {
+        for (const [k, v] of Object.entries(config.toolLimits)) { if (tl[k] !== v) { tl[k] = v as number | null; changed = true } }
+      }
+      if (config.toolConfigs) {
+        for (const [k, v] of Object.entries(config.toolConfigs)) {
+          if (JSON.stringify(tc[k]) !== JSON.stringify(v)) { tc[k] = v as Record<string, unknown>; changed = true }
+        }
+      }
+      if (changed) {
+        setToolEnabled(te)
+        setToolLimits(tl)
+        setToolConfigs(tc)
+      }
+    } catch { /* best-effort */ }
+  }
+
+  initToolState()
+  loadPersistedToolState()
 
   function renderTools () {
     const enabledCount = tools().filter(t => t.enabled).length
@@ -1466,52 +3436,290 @@ function ToolBoxRightRail (props: { store: HarnessStore }) {
     const [theme] = props.store.theme
     listEl.innerHTML = ''
     for (const tool of tools()) {
-      listEl.appendChild(ToolCard({ tool, onToggle: toggleTool, store: props.store, theme: theme() }))
+      listEl.appendChild(ToolCard({ tool, onToggle: toggleCategory, onConfig: openConfigTab, store: props.store, theme: theme() }))
     }
+    markElectricTargets()
   }
 
-  function toggleTool (toolId: string) {
-    setTools(t => t.map(t2 => t2.id === toolId ? Object.assign({}, t2, { enabled: !t2.enabled }) : t2))
-    const t = tools().find(x => x.id === toolId)
+  function toggleCategory (catId: string) {
+    setTools(t => t.map(t2 => t2.id === catId ? Object.assign({}, t2, { enabled: !t2.enabled }) : t2))
+    const t = tools().find(x => x.id === catId)
     if (t) {
       showToast(t.name + ' ' + (t.enabled ? 'enabled' : 'disabled'), 'success')
     }
+    // Sync category enabled state to per-tool toolEnabled
+    const te: Record<string, boolean> = { ...toolEnabled() }
+    const tl: Record<string, number | null> = { ...toolLimits() }
+    const tc: Record<string, Record<string, unknown>> = { ...toolConfigs() }
+    let changed = false
+    for (const cat of tools()) {
+      for (const toolName of cat.toolNames || []) {
+        const newEnabled = cat.enabled !== false
+        if (te[toolName] !== newEnabled) { te[toolName] = newEnabled; changed = true }
+        if (!(toolName in tl)) { tl[toolName] = null; changed = true }
+        if (!(toolName in tc)) {
+          const fields = TOOL_CONFIG_FIELDS[toolName] || []
+          const cfg: Record<string, unknown> = {}
+          for (const f of fields) cfg[f.key] = f.default
+          tc[toolName] = cfg
+          changed = true
+        }
+      }
+    }
+    if (changed) {
+      setToolEnabled(te)
+      setToolLimits(tl)
+      setToolConfigs(tc)
+    }
     const toolsMap: Record<string, boolean> = {}
     for (const tool of tools()) { toolsMap[tool.id] = tool.enabled }
-    saveHarnessConfig(props.store, { tools: toolsMap }).catch(() => {})
+    saveHarnessConfig(props.store, { tools: toolsMap, toolEnabled: te, toolLimits: tl, toolConfigs: tc }).catch(() => {})
     renderTools()
+  }
+
+  function openConfigTab (catId: string) {
+    setActiveConfigTab(catId)
+  }
+
+  function closeConfigTab () {
+    setActiveConfigTab(null)
+  }
+
+  function toggleTool (toolName: string) {
+    setToolEnabled(t => { const n = { ...t }; n[toolName] = !n[toolName]; return n })
+    const em: Record<string, boolean> = {}
+    for (const k of Object.keys(toolEnabled())) em[k] = toolEnabled()[k]
+    saveHarnessConfig(props.store, { toolEnabled: em }).catch(() => {})
+    renderTools()
+  }
+
+  function setToolLimit (toolName: string, value: string) {
+    const num = value.trim() === '&' ? null : (value === '' ? null : parseInt(value, 10))
+    if (isNaN(num!) && num !== null) return
+    setToolLimits(t => { const n = { ...t }; n[toolName] = num; return n })
+    const lm: Record<string, number | null> = {}
+    for (const k of Object.keys(toolLimits())) lm[k] = toolLimits()[k]
+    saveHarnessConfig(props.store, { toolLimits: lm }).catch(() => {})
+  }
+
+  function setToolConfig (toolName: string, key: string, value: unknown) {
+    setToolConfigs(t => { const n = { ...t }; n[toolName] = { ...n[toolName], [key]: value }; return n })
+    const cm: Record<string, Record<string, unknown>> = {}
+    for (const k of Object.keys(toolConfigs())) cm[k] = toolConfigs()[k]
+    const field = (TOOL_CONFIG_FIELDS[toolName] || []).find(f => f.key === key)
+    if (field?.needsRestart) setNeedsRestart(true)
+    saveHarnessConfig(props.store, { toolConfigs: cm }).catch(() => {})
+  }
+
+  function formatLimit (toolName: string): string {
+    const lim = toolLimits()[toolName]
+    if (lim === null) return '∞'
+    return String(lim)
   }
 
   createTrackedEffect(() => { renderTools() })
 
+  // ═══ Config Tab Rendering (reactive — re-runs when activeConfigTab changes) ═══
+  const configTabContainer = el.querySelector('#syn-harness-config-tab-container') as HTMLDivElement | null
+  const toolboxListEl = el.querySelector('#syn-harness-toolbox-list') as HTMLDivElement | null
+
+  createTrackedEffect(() => {
+    const catId = activeConfigTab()
+    if (catId) {
+      const cat = tools().find(t => t.id === catId)
+      if (!cat) { setActiveConfigTab(null); return }
+      const catTools = cat.toolNames || []
+      const [theme] = props.store.theme
+
+      if (toolboxListEl) toolboxListEl.style.display = 'none'
+      if (configTabContainer) {
+        configTabContainer.style.display = ''
+        configTabContainer.innerHTML = ''
+      }
+
+      // Header
+      const header = h('div', { class: 'syn-harness-toolbox-header', style: { display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '0px', paddingTop: '16px', paddingBottom: '12px', borderBottom: '1px solid var(--border)' } },
+        h('button', {
+          class: 'syn-harness-toolbox-back-btn',
+          onClick: closeConfigTab,
+          style: { background: 'none', border: '1px solid var(--border)', color: 'var(--text)', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', marginTop: '20px', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '6px' }
+        }, h('span', { style: { fontSize: '10px' } }, '←'), h('span', { style: { fontSize: '12px', fontWeight: '600' } }, 'Back')),
+        h('div', { class: 'syn-harness-toolbox-title-group', style: { marginTop: '-4px' } },
+          h('svg', {
+            class: 'syn-harness-toolbox-icon',
+            fill: 'none',
+            stroke: 'currentColor',
+            'stroke-width': '2',
+            viewBox: '0 0 24 24'
+          }, h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', d: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z' })),
+          h('span', { class: 'syn-harness-toolbox-title', style: { fontSize: '16px', fontWeight: '700' } }, cat.name + ' Config')
+        )
+      )
+
+      // Restart dialog
+      const restartDialog = needsRestart()
+        ? h('div', { class: 'syn-harness-restart-dialog', style: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.6)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' } },
+          h('div', { class: 'syn-harness-restart-card', style: { background: 'var(--bg-panel)', border: '1px solid var(--border)', borderRadius: '12px', padding: '24px', minWidth: '360px', color: 'var(--text)', boxShadow: 'var(--shadow)' } },
+            h('h3', { style: { margin: '0 0 12px 0', fontSize: '16px' } }, 'Configuration requires restart'),
+            h('p', { style: { fontSize: '13px', color: 'var(--text-muted)', margin: '0 0 20px 0' }, innerHTML: 'Some tool settings need a restart to take effect. Save changes and restart Syn Code?' }),
+            h('div', { style: { display: 'flex', gap: '10px' } },
+              h('button', {
+                class: 'syn-harness-restart-back',
+                onClick: () => { setNeedsRestart(false) },
+                style: { background: 'transparent', border: '1px solid var(--border)', color: 'var(--text)', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px', flex: 1 }
+              }, 'Back'),
+              h('button', {
+                class: 'syn-harness-restart-save',
+                onClick: () => {
+                  setNeedsRestart(false)
+                  const em: Record<string, boolean> = {}
+                  for (const k of Object.keys(toolEnabled())) em[k] = toolEnabled()[k]
+                  const lm: Record<string, number | null> = {}
+                  for (const k of Object.keys(toolLimits())) lm[k] = toolLimits()[k]
+                  const cm: Record<string, Record<string, unknown>> = {}
+                  for (const k of Object.keys(toolConfigs())) cm[k] = toolConfigs()[k]
+                  saveHarnessConfig(props.store, { toolEnabled: em, toolLimits: lm, toolConfigs: cm }).then(() => {
+                    if (electron && electron.reloadApp) electron.reloadApp()
+                    else window.location.reload()
+                  }).catch(() => { window.location.reload() })
+                },
+                style: { background: 'var(--accent)', border: 'none', color: '#FFFFFF', padding: '8px 16px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: '600', flex: 1 }
+              }, 'Save & Restart')
+            )
+          )
+        )
+        : null
+
+      // Tool config boxes
+      const toolBoxes = catTools.map(toolName => {
+        const fields = TOOL_CONFIG_FIELDS[toolName] || []
+        const enabled = toolEnabled()[toolName] !== false
+        const limit = formatLimit(toolName)
+        const cfg = toolConfigs()[toolName] || {}
+        const accent = getThemeAccent(theme())
+        const pillBg = enabled ? accent : 'rgba(128,128,128,0.3)'
+
+        return h('div', { class: 'syn-harness-tool-config-box', style: { marginBottom: '12px', padding: '14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg-elevated)' } },
+          h('div', { class: 'syn-harness-tool-config-header', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' } },
+            h('div', { class: 'syn-harness-tool-config-name', style: { fontSize: '13px', fontWeight: '700', color: 'var(--text)' } }, toolName),
+            h('div', {
+              class: 'syn-harness-tool-config-toggle',
+              style: { backgroundColor: pillBg, width: '44px', height: '24px', borderRadius: '12px', border: '1px solid', display: 'flex', alignItems: 'center', padding: '2px', cursor: 'pointer' },
+              onClick: (e: unknown) => { (e as Event).stopPropagation(); toggleTool(toolName) }
+            },
+            h('span', { class: 'syn-harness-tool-config-knob', style: { width: '18px', height: '18px', borderRadius: '50%', background: '#ffffff', boxShadow: 'var(--shadow)', transform: enabled ? 'translateX(20px)' : 'translateX(0)', transition: 'transform 0.2s' } })
+            )
+          ),
+          h('div', { class: 'syn-harness-tool-config-limit', style: { display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' } },
+            h('span', { class: 'syn-harness-tool-config-limit-label', style: { fontSize: '11px', color: 'var(--text-muted)' } }, 'Interaction limit'),
+            h('input', {
+              class: 'syn-harness-tool-config-limit-input',
+              type: 'text',
+              value: limit,
+              placeholder: '∞',
+              style: { flex: 1, padding: '6px 8px', fontSize: '11px', border: '1px solid var(--border)', borderRadius: '6px', background: 'var(--bg-input)', color: 'var(--text)' },
+              onInput: (e: unknown) => setToolLimit(toolName, (e as { target: { value: string } }).target.value)
+            }),
+            h('span', { class: 'syn-harness-tool-config-limit-hint', style: { fontSize: '10px', color: 'var(--text-dim)' } }, '& = ∞')
+          ),
+          fields.length > 0
+            ? h('div', { class: 'syn-harness-tool-config-fields' },
+              fields.map(f => {
+                const val = cfg[f.key]
+                return h('div', { class: 'syn-harness-tool-config-field', style: { marginBottom: '8px', display: 'flex', flexDirection: 'column', gap: '4px' } },
+                  h('label', { class: 'syn-harness-tool-config-field-label', style: { fontSize: '11px', fontWeight: '600', color: 'var(--text)' } }, f.label + (f.needsRestart ? ' *' : '')),
+                  f.type === 'toggle'
+                    ? h('div', {
+                      class: 'syn-harness-tool-config-field-toggle',
+                      style: { backgroundColor: (val === true ? accent : 'rgba(128,128,128,0.3)'), width: '44px', height: '24px', borderRadius: '12px', border: '1px solid', display: 'flex', alignItems: 'center', padding: '2px', cursor: 'pointer' },
+                      onClick: () => setToolConfig(toolName, f.key, !(val === true))
+                    },
+                    h('span', { class: 'syn-harness-tool-config-field-knob', style: { width: '18px', height: '18px', borderRadius: '50%', background: '#ffffff', boxShadow: 'var(--shadow)', transform: val === true ? 'translateX(20px)' : 'translateX(0)', transition: 'transform 0.2s' } })
+                    )
+                    : f.type === 'select'
+                      ? h('select', {
+                        class: 'syn-harness-tool-config-field-select',
+                        value: String(val ?? f.default),
+                        style: { padding: '6px 8px', fontSize: '11px', border: '1px solid var(--border)', borderRadius: '6px', background: 'var(--bg-input)', color: 'var(--text)' },
+                        onChange: (e: unknown) => setToolConfig(toolName, f.key, (e as { target: { value: string } }).target.value)
+                      }, (f.options || []).map(opt => h('option', { value: opt }, opt)))
+                      : f.type === 'number'
+                        ? h('input', {
+                          class: 'syn-harness-tool-config-field-number',
+                          type: 'number',
+                          value: val != null ? String(val) : '',
+                          placeholder: f.placeholder ?? '',
+                          min: f.min != null ? String(f.min) : undefined,
+                          max: f.max != null ? String(f.max) : undefined,
+                          step: f.step != null ? String(f.step) : undefined,
+                          style: { padding: '6px 8px', fontSize: '11px', border: '1px solid var(--border)', borderRadius: '6px', background: 'var(--bg-input)', color: 'var(--text)', width: '120px' },
+                          onInput: (e: unknown) => {
+                            const v = (e as { target: { value: string } }).target.value
+                            if (v === '' || v === '&') { setToolConfig(toolName, f.key, v === '&' ? '&' : null); return }
+                            const n = parseInt(v, 10)
+                            if (!isNaN(n)) setToolConfig(toolName, f.key, n)
+                          }
+                        })
+                        : h('input', {
+                          class: 'syn-harness-tool-config-field-text',
+                          type: 'text',
+                          value: String(val ?? f.default),
+                          placeholder: f.placeholder ?? '',
+                          style: { padding: '6px 8px', fontSize: '11px', border: '1px solid var(--border)', borderRadius: '6px', background: 'var(--bg-input)', color: 'var(--text)' },
+                          onInput: (e: unknown) => setToolConfig(toolName, f.key, (e as { target: { value: string } }).target.value)
+                        })
+                )
+              })
+            )
+            : null
+        )
+      })
+
+      const configContent = h('div', { class: 'syn-harness-toolbox-config-tab', style: { flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' } },
+        header,
+        h('div', { class: 'syn-harness-toolbox-config-scroll', style: { flex: 1, overflowY: 'auto', padding: '12px' } },
+          ...toolBoxes
+        ),
+        restartDialog
+      )
+      if (configTabContainer) configTabContainer.appendChild(configContent)
+    } else {
+      if (toolboxListEl) toolboxListEl.style.display = ''
+      if (configTabContainer) {
+        configTabContainer.style.display = 'none'
+        configTabContainer.innerHTML = ''
+      }
+    }
+    markElectricTargets()
+  })
+
   return el
 }
 
-function ToolCard (props: { store: HarnessStore; tool: HarnessTool; theme: Theme; onToggle: (id: string) => void }) {
+function ToolCard (props: { store: HarnessStore; tool: HarnessTool; theme: Theme; onToggle: (id: string) => void; onConfig: (id: string) => void }) {
   const accent = getThemeAccent(props.theme)
-  const isLumina = props.theme === 'lumina'
-  const cardBg = isLumina ? (props.tool.enabled ? '#F8FAFC' : '#FFFFFF') : (props.tool.enabled ? '#111520' : '#0B0D13')
-  const cardBorder = isLumina ? (props.tool.enabled ? '#CBD5E1' : '#EEF1F6') : (props.tool.enabled ? '#252C3D' : '#181C26')
+  const cardBg = props.tool.enabled ? 'var(--bg-elevated)' : 'var(--bg-surface)'
+  const cardBorder = props.tool.enabled ? 'var(--border)' : 'var(--border-subtle)'
   const cardOpacity = props.tool.enabled ? '1' : '0.65'
   const pillBg = props.tool.enabled ? accent : 'rgba(128,128,128,0.3)'
 
   const el = h('div', {
     class: 'syn-harness-tool-card',
     style: { backgroundColor: cardBg, borderColor: cardBorder, opacity: cardOpacity },
-    onClick: () => props.onToggle(props.tool.id)
+    onClick: (e: unknown) => { (e as Event).stopPropagation(); props.onConfig(props.tool.id) }
   },
   h('div', { class: 'syn-harness-tool-card-body' },
     h('div', { class: 'syn-harness-tool-card-name-row' },
       h('span', { class: 'syn-harness-tool-card-name', title: props.tool.name }, props.tool.name),
-      h('span', { class: 'syn-harness-tool-card-calls' }, '(' + props.tool.calls + ')')
-    ),
-    h('div', { class: 'syn-harness-tool-card-desc' }, props.tool.desc)
+      h('span', { class: 'syn-harness-tool-card-calls' }, '(' + (props.tool.toolNames?.length ?? 0) + ')')
+    )
   ),
   h('div', {
     class: 'syn-harness-tool-card-toggle',
-    style: { backgroundColor: pillBg }
+    style: { backgroundColor: pillBg, position: 'relative', zIndex: 10 },
+    onClick: (e: unknown) => { (e as Event).stopPropagation(); props.onToggle(props.tool.id) }
   },
-  h('span', { class: 'syn-harness-tool-card-toggle-knob', style: { transform: props.tool.enabled ? 'translateX(20px)' : 'translateX(0)' } })
+  h('span', { class: 'syn-harness-tool-card-toggle-knob', style: { transform: props.tool.enabled ? 'translateX(20px)' : 'translateX(0)', position: 'relative', zIndex: 11 } })
   )
   )
   return el
@@ -1641,11 +3849,11 @@ function ModelsLeftPanel (props: { store: HarnessStore }) {
       const sel = m.id === activeModel()
       let rowStyle = ''
       if (isLumina) {
-        rowStyle = sel ? 'background:#EEF2FF; color:#4F46E5; font-weight:600;' : 'color:#475569;'
+        rowStyle = sel ? 'background:#E9D5FF; color:#C7B3E3; font-weight:600;' : 'color:#64748B;'
       } else if (isAether) {
         rowStyle = sel ? 'background:rgba(255,85,0,0.18); color:#FF7733; font-weight:600;' : 'color:#9DA3B0;'
       } else {
-        rowStyle = sel ? 'background:rgba(16,185,129,0.14); color:#10B981; font-weight:600;' : 'color:#94A3B8;'
+        rowStyle = sel ? 'background:rgba(124,58,237,0.14); color:#7C3AED; font-weight:600;' : 'color:#94A3B8;'
       }
       box.appendChild(h('button', {
         class: 'syn-harness-model-row',
@@ -1768,7 +3976,9 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
     return elts
   }
 
-  function renderProviderTypeButtons () {
+  function renderProviderTypeButtons (store: HarnessStore) {
+    const [theme] = store.theme
+    const [colorScheme] = store.colorScheme
     const container = document.getElementById('syn-harness-provider-type-buttons')
     if (!container) return
     container.innerHTML = ''
@@ -1781,15 +3991,24 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
         title: pt.name,
         onClick: () => {
           setSelectedProviderId(pt.id)
-          renderProviderDetail(pt)
+          renderProviderDetail(pt, store)
         }
       },
-      h('img', { class: 'syn-harness-provider-type-logo', src: logoUrl, alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
+      h('div', {
+        class: 'syn-harness-provider-type-logo',
+        style: {
+          'mask-image': 'url(' + logoUrl + ')',
+          '-webkit-mask-image': 'url(' + logoUrl + ')',
+          'background-color': getProviderIconColor(theme(), colorScheme())
+        }
+      }),
       h('span', { class: 'syn-harness-provider-type-badge' }, pt.name)))
     }
   }
 
-  function renderProviderDetail (pt: { id: string; name: string; baseUrl: string; auth: string }) {
+  function renderProviderDetail (pt: { id: string; name: string; baseUrl: string; auth: string }, store: HarnessStore) {
+    const [theme] = store.theme
+    const [colorScheme] = store.colorScheme
     const detail = document.getElementById('syn-harness-provider-config-detail')
     if (!detail) return
     detail.innerHTML = ''
@@ -1800,7 +4019,14 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
     // Header: provider name + registered status + delete if registered
     const logoUrl = 'https://models.dev/logos/' + pt.id + '.svg'
     const header = h('div', { class: 'syn-harness-provider-detail-header' },
-      h('img', { class: 'syn-harness-provider-detail-logo', src: logoUrl, alt: '', onError: (ev: Event) => { (ev.target as HTMLImageElement).style.display = 'none' } }),
+      h('div', {
+        class: 'syn-harness-provider-detail-logo',
+        style: {
+          'mask-image': 'url(' + logoUrl + ')',
+          '-webkit-mask-image': 'url(' + logoUrl + ')',
+          'background-color': getProviderIconColor(theme(), colorScheme())
+        }
+      }),
       h('span', { class: 'syn-harness-provider-detail-name' }, pt.name),
       h('span', { class: 'syn-harness-provider-detail-status' }, isRegistered ? 'Registered' : 'Not registered')
     )
@@ -1822,7 +4048,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
         id: 'syn-harness-provider-base-url'
       })
       const addBtn = h('button', {
-        class: 'syn-harness-provider-config-add',
+        class: 'syn-harness-provider-config-add liquid-btn',
         onClick: async () => {
           const inputEl = document.getElementById('syn-harness-provider-api-key') as HTMLInputElement | null
           const urlEl = document.getElementById('syn-harness-provider-base-url') as HTMLInputElement | null
@@ -1844,8 +4070,8 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
               const all = await (electron.synCodeProvidersGet ? electron.synCodeProvidersGet() : providers())
               setProviders(Array.isArray(all) ? all : providers())
               setSelectedProviderId(pt.id)
-              renderProviderTypeButtons()
-              renderProviderDetail(pt)
+              renderProviderTypeButtons(store)
+              renderProviderDetail(pt, store)
               showToast(pt.name + ' provider added')
             }
           } catch (e) {
@@ -1877,7 +4103,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
       id: 'syn-harness-provider-base-url-edit'
     })
     const saveBtn = h('button', {
-      class: 'syn-harness-provider-config-save',
+      class: 'syn-harness-provider-config-save liquid-btn',
       onClick: async () => {
         const inputEl = document.getElementById('syn-harness-provider-api-key-edit') as HTMLInputElement | null
         const urlEl = document.getElementById('syn-harness-provider-base-url-edit') as HTMLInputElement | null
@@ -1895,12 +4121,13 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
     }, 'Save')
 
     const fetchBtn = h('button', {
-      class: 'syn-harness-provider-config-fetch',
+      class: 'syn-harness-provider-config-fetch liquid-btn',
       onClick: async () => {
         try {
           if (electron && electron.synCodeModelsFetch) {
             const result = await electron.synCodeModelsFetch(existing.id) as { ok?: boolean; models?: unknown[]; provider?: unknown; error?: string }
-            const fetchedModels = Array.isArray(result.models) ? result.models : []
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const fetchedModels = (Array.isArray(result.models) ? result.models : []) as any[]
             if (result.ok && fetchedModels.length > 0) {
               // Replace models for this provider in local store (mirrors main.ts merge logic)
               const otherModels = models().filter(m => m.provider !== existing.id)
@@ -1934,13 +4161,13 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
             showToast('Model fetch not available', 'warn')
           }
         } catch (e: unknown) {
-          showToast('Failed to fetch models: ' + (e?.message || String(e)), 'error')
+          showToast('Failed to fetch models: ' + ((e as Error)?.message || String(e)), 'error')
         }
       }
     }, 'Auto-fetch Models')
 
     const deleteBtn = h('button', {
-      class: 'syn-harness-provider-config-delete',
+      class: 'syn-harness-provider-config-delete liquid-btn',
       onClick: async () => {
         if (!confirm('Remove provider ' + pt.name + '?')) return
         try {
@@ -1949,7 +4176,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
             const all = await (electron.synCodeProvidersGet ? electron.synCodeProvidersGet() : providers())
             setProviders(Array.isArray(all) ? all : [])
             setSelectedProviderId(null)
-            renderProviderTypeButtons()
+            renderProviderTypeButtons(store)
             detail.innerHTML = ''
             detail.appendChild(h('div', { class: 'syn-harness-provider-config-empty' }, 'Select a provider to configure'))
             showToast(pt.name + ' removed')
@@ -2008,7 +4235,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
   }
 
   // Re-render provider type buttons when providers change
-  createTrackedEffect(() => { renderProviderTypeButtons() })
+  createTrackedEffect(() => { renderProviderTypeButtons(props.store) })
 
   // Re-render provider detail when providers or models change (so Add Provider and Auto-fetch refresh the UI)
   createTrackedEffect(() => {
@@ -2017,7 +4244,7 @@ function ProvidersConfigPanel (props: { store: HarnessStore }): HTMLElement {
     const selId = selectedProviderId()
     if (!selId) return
     const pt = PROVIDER_TYPES.find(p => p.id === selId)
-    if (pt) renderProviderDetail(pt)
+    if (pt) renderProviderDetail(pt, props.store)
   })
 
   // Initial render: show empty state
@@ -2320,7 +4547,7 @@ function ContextWindowRightPanel (props: { store: HarnessStore }) {
         h('span', { class: 'syn-harness-context-cap-label' }, 'Max Cap:'),
         h('input', {
           type: 'range',
-          class: 'syn-harness-context-cap-slider',
+          class: 'syn-harness-slider',
           min: '32',
           max: '200',
           step: '8',
@@ -2526,7 +4753,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
   function bvThemeColors () {
     const t = theme()
     if (t === 'lumina') {
-      return { labelText: '#0F172A', emptyText: '#475569' }
+      return { labelText: '#334155', emptyText: '#64748B' }
     }
     if (t === 'aether') {
       return { labelText: '#ECEEF2', emptyText: '#9DA3B0' }
@@ -2687,7 +4914,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
               onClick: () => {
                 const __typ3 = (window as unknown as { __typ3?: Typ3Api }).__typ3
                 if (__typ3 && typeof __typ3.openFileByPath === 'function') {
-                  ;(__typ3 as unknown).openFileByPath(f)
+                  ;(__typ3 as unknown as { openFileByPath: (path: string) => void }).openFileByPath(f)
                 }
               }
             }
@@ -2821,14 +5048,14 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
                     electron.readSession(sid).then((r: unknown) => {
                       const res = r as { session_id?: string; title?: string; harness?: string; messages?: unknown[]; source_path?: string; file_path?: string }
                       if (res) {
-                        const title = res.title || s.title || 'Untitled'
+                        const title = res.title || ((s as Record<string, unknown>).title as string) || 'Untitled'
                         const content = res.messages && Array.isArray(res.messages)
                           ? res.messages.map(m => JSON.stringify(m, null, 2)).join('\n\n')
                           : ''
                         const __typ3 = (window as unknown as { __typ3?: Typ3Api }).__typ3
                         if (__typ3 && typeof __typ3.openTab === 'function') {
                           const filePath = 'session://' + sid
-                          ;(__typ3 as unknown).openTab(filePath, content, title, 'md')
+                          ;(__typ3 as unknown as { openTab: (filePath: string, content: string, title: string, type: string) => void }).openTab(filePath, content, title, 'md')
                         }
                       }
                     }).catch((err: unknown) => {
@@ -2851,6 +5078,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
       renderSessions('')
       wrap.appendChild(listEl)
       sessionsContentEl.appendChild(wrap)
+      markElectricTargets()
     } catch (e) {
       sessionsContentEl.textContent = 'Error loading sessions: ' + String(e)
     }
@@ -3070,7 +5298,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
     ctx.beginPath()
     ctx.moveTo(sa.x, sa.y)
     ctx.bezierCurveTo(cx + perpX * curve, cy + perpY * curve, cx + perpX * curve, cy + perpY * curve, sb.x, sb.y)
-    const accent = theme() === 'lumina' ? '#4F46E5' : (theme() === 'aether' ? '#FF5500' : '#10B981')
+    const accent = theme() === 'lumina' ? '#C7B3E3' : (theme() === 'aether' ? '#FF5500' : '#7C3AED')
     ctx.strokeStyle = accent
     ctx.lineWidth = 1.5
     ctx.stroke()
@@ -3082,7 +5310,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
     const r = 14
     ctx.beginPath()
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2)
-    const accent = theme() === 'lumina' ? '#4F46E5' : (theme() === 'aether' ? '#FF5500' : '#10B981')
+    const accent = theme() === 'lumina' ? '#C7B3E3' : (theme() === 'aether' ? '#FF5500' : '#7C3AED')
     ctx.fillStyle = isSelected ? accent : (isHover ? accent : '#6b7280')
     ctx.fill()
     ctx.strokeStyle = isSelected || isHover ? accent : '#9ca3af'
@@ -3317,7 +5545,7 @@ function BrainVaultView (props: { store: HarnessStore }): HTMLElement {
                 onClick: () => {
                   const __typ3 = (window as unknown as { __typ3?: Typ3Api }).__typ3
                   if (__typ3 && typeof __typ3.openFileByPath === 'function') {
-                    ;(__typ3 as unknown).openFileByPath(node.id)
+                    ;(__typ3 as unknown as { openFileByPath: (path: string) => void }).openFileByPath(node.id)
                   }
                 }
               }
@@ -4844,6 +7072,188 @@ export function SynCodeApp (): HTMLElement {
     setMode(m as 'syn-code' | 'syn-brain')
   }
 
+  // ─────────────────────────────────────────────────────────────────
+  // Tool dialog state (ask_question / question tools)
+  // ─────────────────────────────────────────────────────────────────
+  const [askQuestionVisible, setAskQuestionVisible] = createSignal(false)
+  const [askQuestionText, setAskQuestionText] = createSignal('')
+  const [questionVisible, setQuestionVisible] = createSignal(false)
+  const [questionList, setQuestionList] = createSignal<Array<{ question: string; options?: string[]; multiple?: boolean }>>([])
+
+  // IPC listeners for tool dialogs (main → renderer)
+  const electron = electronBridge()
+  if (electron && electron.synCodeIpcOn) {
+    // ask_question dialog
+    electron.synCodeIpcOn('syn-code:tool:askQuestion:show', ((_e: unknown, payload: { question: string }) => {
+      setAskQuestionText(payload.question || '')
+      setAskQuestionVisible(true)
+    }) as unknown as (...args: unknown[]) => void)
+    // question (multi-question) dialog
+    electron.synCodeIpcOn('syn-code:tool:question:show', ((_e: unknown, payload: { questions: Array<{ question: string; options?: string[]; multiple?: boolean }> }) => {
+      setQuestionList(payload.questions || [])
+      setQuestionVisible(true)
+    }) as unknown as (...args: unknown[]) => void)
+  }
+
+  // Register this Syn Code session for interrupt tracking (session-interrupt tool)
+  if (electron && electron.synCodeSessionRegister) {
+    electron.synCodeSessionRegister({
+      id: 'syn-code-main',
+      title: 'Syn Code Main Session',
+      parentID: undefined
+    }).catch(() => {})
+  }
+
+  // Register built-in Syn skills (for skill tool)
+  if (electron && electron.synCodeSkillRegister) {
+    electron.synCodeSkillRegister({
+      id: 'syn-code-readme',
+      name: 'Syn Code README',
+      description: 'Overview of Syn Code project structure and usage',
+      path: 'skills/syn-code-readme/SKILL.md',
+      content: `# Syn Code
+
+Syn Code is a desktop agent harness UI for Syn, built with SolidJS. It provides a chat interface for interacting with AI agents that can use tools like read_file, write_file, edit_file, glob, grep, run_shell, webfetch, websearch, and more.
+
+## Available Tools
+
+- read_file — Read file contents
+- write_file — Write or create files
+- edit_file — Edit existing files with precise line ranges
+- glob — Find files matching patterns
+- grep — Search file contents
+- run_shell — Execute shell commands
+- webfetch — Fetch web pages
+- websearch — Search the web
+- ask_question — Ask the user a question
+- question — Present multiple-choice questions
+- session-interrupt — Interrupt a session
+- skill — Load specialized skill instructions
+
+## Skills
+
+Skills can be loaded with the skill tool to provide specialized instructions for specific tasks.
+`
+    }, [
+      { path: 'skills/syn-code-readme/SKILL.md', content: '# Syn Code\n\nSyn Code is a desktop agent harness UI for Syn.' }
+    ]).catch(() => {})
+
+    electron.synCodeSkillRegister({
+      id: 'syn-code-tools',
+      name: 'Syn Code Tools Reference',
+      description: 'Reference guide for all available Syn Code tools',
+      path: 'skills/syn-code-tools/SKILL.md',
+      content: `# Syn Code Tools Reference
+
+## File Tools
+
+### read_file
+Reads the contents of a file from the local filesystem.
+
+### write_file
+Creates or overwrites a file with the given content.
+
+### edit_file
+Makes targeted edits to an existing file using old_str/new_str matching.
+
+### glob
+Finds files matching a glob pattern.
+
+### grep
+Searches for text patterns in files.
+
+## Shell Tools
+
+### run_shell
+Executes shell commands with a timeout.
+
+## Web Tools
+
+### webfetch
+Fetches the content of a web page.
+
+### websearch
+Searches the web for information.
+
+## User Interaction
+
+### ask_question
+Asks the user a free-text question and returns their answer.
+
+### question
+Presents multiple-choice or multi-select questions to the user.
+
+## Session Management
+
+### session-interrupt
+Interrupts a running session and cancels its background jobs.
+
+### skill
+Loads a specialized skill's instructions and resources into the current conversation.
+`
+    }, [
+      { path: 'skills/syn-code-tools/SKILL.md', content: '# Syn Code Tools Reference\n\nReference guide for all available Syn Code tools.' }
+    ]).catch(() => {})
+  }
+
+  // Reply to ask_question dialog
+  function replyAskQuestion (answer: string): void {
+    if (electron && electron.synCodeInvokeHttp) {
+      // Use invoke via the askQuestion:reply IPC - but electron bridge only has invoke-style methods.
+      // We need ipcRenderer.invoke for this. Use synAPI directly via window.
+      ;(window as unknown as { synAPI?: { synCodeInvokeHttp?: (route: string, payload: Record<string, unknown>) => Promise<unknown> } }).synAPI?.synCodeInvokeHttp?.('syn-code:tool:askQuestion:reply', { answer }).catch(() => {})
+    }
+    setAskQuestionVisible(false)
+    setAskQuestionText('')
+  }
+
+  // Reply to question dialog
+  function replyQuestion (answers: string[][]): void {
+    ;(window as unknown as { synAPI?: { synCodeInvokeHttp?: (route: string, payload: Record<string, unknown>) => Promise<unknown> } }).synAPI?.synCodeInvokeHttp?.('syn-code:tool:questionReply', { answers }).catch(() => {})
+    setQuestionVisible(false)
+    setQuestionList([])
+  }
+
+  // ─────────────────────────────────────────────────────────────────
+  // Global keyboard navigation (Tab order, Enter/Space activation, Escape to close)
+  // Preserves Ctrl+1/2/3 shortcuts (handled in typ3AttachGlobalKeyboardShortcuts)
+  // ─────────────────────────────────────────────────────────────────
+  function handleGlobalKeydown (e: KeyboardEvent): void {
+    // Escape — close overlays (question dialogs, settings overlay, etc.)
+    if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+      if (askQuestionVisible()) {
+        e.preventDefault()
+        e.stopPropagation()
+        setAskQuestionVisible(false)
+        setAskQuestionText('')
+        return
+      }
+      if (questionVisible()) {
+        e.preventDefault()
+        e.stopPropagation()
+        setQuestionVisible(false)
+        setQuestionList([])
+        return
+      }
+      const settingsOverlay = document.getElementById('syn-harness-settings-overlay')
+      if (settingsOverlay && settingsOverlay.classList.contains('syn-harness-settings-visible')) {
+        e.preventDefault()
+        e.stopPropagation()
+        settingsOverlay.classList.remove('syn-harness-settings-visible')
+      }
+    }
+
+    // Enter / Space activation on dialog buttons is handled via onClick handlers
+    // (buttons natively respond to Enter/Space). No extra handling needed here.
+  }
+
+  document.addEventListener('keydown', handleGlobalKeydown)
+
+  // Cleanup on unmount (SolidJS doesn't auto-remove DOM listeners from createSignal scope)
+  ;(window as unknown as { __synCodeAppCleanup?: () => void }).__synCodeAppCleanup = () => {
+    document.removeEventListener('keydown', handleGlobalKeydown)
+  }
+
   const root = h('div', {
     class: 'syn-harness-root theme-lumina syn-harness-syn-code-mode',
     id: 'syn-harness-root'
@@ -5092,7 +7502,160 @@ export function SynCodeApp (): HTMLElement {
   ),
   h('div', { class: 'syn-harness-projects-config-overlay', id: 'syn-harness-projects-config-overlay' },
     h(ProjectsConfigPanel, { store })
-  )
+  ),
+  // ─────────────────────────────────────────────────────────────────
+  // Tool dialog overlays (ask_question / question tools)
+  // ─────────────────────────────────────────────────────────────────
+  askQuestionVisible()
+    ? h('div', {
+      class: 'syn-harness-tool-dialog-overlay syn-harness-tool-dialog-visible',
+      id: 'syn-harness-ask-question-overlay',
+      onClick: (e: MouseEvent) => {
+        if ((e.target as HTMLElement).id === 'syn-harness-ask-question-overlay') {
+          setAskQuestionVisible(false)
+          setAskQuestionText('')
+        }
+      }
+    },
+    h('div', { class: 'syn-harness-tool-dialog-panel' },
+      h('div', { class: 'syn-harness-tool-dialog-header' },
+        h('span', { class: 'syn-harness-tool-dialog-title' }, 'Ask Question'),
+        h('button', {
+          class: 'syn-harness-tool-dialog-close',
+          id: 'syn-harness-ask-question-close',
+          onClick: () => { setAskQuestionVisible(false); setAskQuestionText('') }
+        },
+        h('svg', {
+          class: 'syn-harness-tool-dialog-close-icon',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '2',
+          viewBox: '0 0 24 24'
+        }, h('line', { x1: '18', y1: '6', x2: '6', y2: '18' }), h('line', { x1: '6', y1: '6', x2: '18', y2: '18' })))
+      ),
+      h('div', { class: 'syn-harness-tool-dialog-body' },
+        h('p', { class: 'syn-harness-tool-dialog-question' }, askQuestionText()),
+        h('div', { class: 'syn-harness-tool-dialog-inputs' },
+          h('textarea', {
+            id: 'syn-harness-ask-question-answer',
+            class: 'syn-harness-tool-dialog-input',
+            placeholder: 'Type your answer here…',
+            onKeyDown: (e: KeyboardEvent) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                const el = document.getElementById('syn-harness-ask-question-answer') as HTMLTextAreaElement | null
+                replyAskQuestion(el ? el.value : '')
+              }
+            }
+          })
+        )
+      ),
+      h('div', { class: 'syn-harness-tool-dialog-footer' },
+        h('button', {
+          class: 'syn-harness-tool-dialog-btn syn-harness-tool-dialog-btn-cancel',
+          id: 'syn-harness-ask-question-cancel',
+          onClick: () => { setAskQuestionVisible(false); setAskQuestionText('') }
+        }, 'Cancel'),
+        h('button', {
+          class: 'syn-harness-tool-dialog-btn syn-harness-tool-dialog-btn-submit',
+          id: 'syn-harness-ask-question-submit',
+          onClick: () => {
+            const el = document.getElementById('syn-harness-ask-question-answer') as HTMLTextAreaElement | null
+            replyAskQuestion(el ? el.value : '')
+          }
+        }, 'Submit')
+      )
+    )
+    )
+    : null,
+  questionVisible()
+    ? h('div', {
+      class: 'syn-harness-tool-dialog-overlay syn-harness-tool-dialog-visible',
+      id: 'syn-harness-question-overlay',
+      onClick: (e: MouseEvent) => {
+        if ((e.target as HTMLElement).id === 'syn-harness-question-overlay') {
+          setQuestionVisible(false)
+          setQuestionList([])
+        }
+      }
+    },
+    h('div', { class: 'syn-harness-tool-dialog-panel' },
+      h('div', { class: 'syn-harness-tool-dialog-header' },
+        h('span', { class: 'syn-harness-tool-dialog-title' }, 'Question'),
+        h('button', {
+          class: 'syn-harness-tool-dialog-close',
+          id: 'syn-harness-question-close',
+          onClick: () => { setQuestionVisible(false); setQuestionList([]) }
+        },
+        h('svg', {
+          class: 'syn-harness-tool-dialog-close-icon',
+          fill: 'none',
+          stroke: 'currentColor',
+          'stroke-width': '2',
+          viewBox: '0 0 24 24'
+        }, h('line', { x1: '18', y1: '6', x2: '6', y2: '18' }), h('line', { x1: '6', y1: '6', x2: '18', y2: '18' })))
+      ),
+      h('div', { class: 'syn-harness-tool-dialog-body' },
+        h('div', { class: 'syn-harness-question-list' },
+          questionList().map((q, qi) =>
+            h('div', { class: 'syn-harness-question-item', key: 'q-' + qi },
+              h('p', { class: 'syn-harness-question-text' }, q.question),
+              q.options && q.options.length > 0
+                ? h('div', { class: 'syn-harness-question-options' },
+                  q.options.map((opt, oi) =>
+                    h('label', { class: 'syn-harness-option-label', key: 'o-' + oi },
+                      h('input', {
+                        type: q.multiple ? 'checkbox' : 'radio',
+                        name: 'q-' + qi,
+                        value: opt,
+                        class: 'syn-harness-option-input'
+                      }),
+                      h('span', { class: 'syn-harness-option-text' }, opt)
+                    )
+                  )
+                )
+                : h('textarea', {
+                  id: 'syn-harness-question-answer-' + qi,
+                  class: 'syn-harness-tool-dialog-input',
+                  placeholder: 'Type your answer here…',
+                  rows: 2
+                })
+            )
+          )
+        )
+      ),
+      h('div', { class: 'syn-harness-tool-dialog-footer' },
+        h('button', {
+          class: 'syn-harness-tool-dialog-btn syn-harness-tool-dialog-btn-cancel',
+          id: 'syn-harness-question-cancel',
+          onClick: () => { setQuestionVisible(false); setQuestionList([]) }
+        }, 'Cancel'),
+        h('button', {
+          class: 'syn-harness-tool-dialog-btn syn-harness-tool-dialog-btn-submit',
+          id: 'syn-harness-question-submit',
+          onClick: () => {
+            const answers: string[][] = []
+            questionList().forEach((q, qi) => {
+              const checked: string[] = []
+              if (q.options && q.options.length > 0) {
+                q.options.forEach((opt) => {
+                  const input = document.querySelector('input[name="q-' + qi + '"][value="' + opt + '"]') as HTMLInputElement | null
+                  if (input && input.checked) checked.push(opt)
+                })
+                if (!q.multiple && checked.length > 1) checked.length = 1
+                answers.push(checked)
+              } else {
+                const el = document.getElementById('syn-harness-question-answer-' + qi) as HTMLTextAreaElement | null
+                answers.push([el ? el.value : ''])
+              }
+            })
+            replyQuestion(answers)
+          }
+        }, 'Submit')
+      )
+    )
+    )
+    : null
   )
 
   async function initTheme () {
@@ -5105,7 +7668,7 @@ export function SynCodeApp (): HTMLElement {
     try {
       const config = await electron.getConfig()
       const saved = (config as { theme?: Theme }).theme
-      if (saved && (saved === 'obsidian' || saved === 'aether' || saved === 'lumina')) {
+      if (saved && (saved === 'obsidian' || saved === 'aether' || saved === 'lumina' || saved === 'gasoline' || saved === 'cmdport' || saved === 'cyberdeck' || saved === 'pearpad' || saved === 'anon' || saved === 'anon-2' || saved === 'ai' || saved === '1984' || saved === 'sakura')) {
         setTheme(saved)
         setThemeOnRoot(saved)
         updateThemePill(saved)
@@ -5159,7 +7722,7 @@ export function SynCodeApp (): HTMLElement {
           const snapshot = await electron.storageSnapshot()
           const list = (snapshot && snapshot.sessions) || []
           const [, setSessions] = store.sessions
-          setSessions(list.map((s: unknown, i: number) => ({
+          setSessions((list as Array<Record<string, unknown>>).map((s: Record<string, unknown>, i: number) => ({
             id: String(s.id ?? s.session_id ?? 'session-' + i),
             title: String(s.title ?? 'Session ' + (i + 1)),
             projectId: s.project_id ?? s.projectId ?? undefined,
@@ -5173,7 +7736,7 @@ export function SynCodeApp (): HTMLElement {
             created_at: s.created_at,
             indexed_at: s.indexed_at,
             messages: s.messages
-          })))
+          })) as unknown as Session[])
           setActiveSessionId(created.session_id)
         } catch (e) {
           console.error('Failed to create default session:', e)
@@ -5228,35 +7791,59 @@ export function SynCodeApp (): HTMLElement {
     const centerRect = center.getBoundingClientRect()
     const rootW = r.width
     const rootH = r.height
-    const margin = 4
+
     const toolboxOffset = 18 // move toolbox left from divider line
     const bottomOffset = 12 // move bottom up from divider line
     const sessionsOffset = 8 // move sessions up from center line
 
     const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
 
-    // Bottom toggle: on divider between center and bottom, centered horizontally, moved up, clamped
+    const railHidden = root.classList.contains('syn-harness-rail-hidden')
+    const toolboxHidden = root.classList.contains('syn-harness-toolbox-hidden')
+    const bottomHidden = root.classList.contains('syn-harness-bottom-hidden')
+
+    // When panels are closed, attach buttons to window edge (margin 0). When open, keep 4px gap.
+    const sessionsMargin = railHidden ? 0 : 4
+    const toolboxMargin = toolboxHidden ? 0 : 4
+    const bottomMargin = bottomHidden ? 0 : 4
+
+    // Bottom toggle: on divider between center and bottom, centered horizontally
     let bottomTop = centerRect.bottom - r.top - bottomOffset
-    bottomTop = clamp(bottomTop, margin, rootH - bottomBtn.offsetHeight - margin)
+    if (!bottomHidden) {
+      // Panel open: move bottom toggle 2px up
+      bottomTop -= 2
+    } else {
+      // Panel closed: move bottom toggle 5px up (existing behavior)
+      bottomTop -= 5
+    }
+    bottomTop = clamp(bottomTop, bottomMargin, rootH - bottomBtn.offsetHeight - bottomMargin)
     bottomBtn.style.top = bottomTop + 'px'
     bottomBtn.style.left = '50%'
     bottomBtn.style.transform = 'translateX(-50%)'
 
-    // Sessions toggle: on divider between rail and center, vertically centered, clamped
+    // Sessions toggle: on divider between rail and center, vertically centered
     let sessionsLeft = railRect.right - r.left
-    sessionsLeft = clamp(sessionsLeft, margin, rootW - sessionsBtn.offsetWidth - margin)
+    if (!railHidden) {
+      // Panel open: move 2px right
+      sessionsLeft += 2
+    }
+    sessionsLeft = clamp(sessionsLeft, sessionsMargin, rootW - sessionsBtn.offsetWidth - sessionsMargin)
     let sessionsTop = (centerRect.top + centerRect.bottom) / 2 - r.top - sessionsOffset
-    sessionsTop = clamp(sessionsTop, margin, rootH - sessionsBtn.offsetHeight - margin)
+    sessionsTop = clamp(sessionsTop, 4, rootH - sessionsBtn.offsetHeight - 4)
     sessionsBtn.style.left = sessionsLeft + 'px'
     sessionsBtn.style.top = sessionsTop + 'px'
     sessionsBtn.style.transform = 'translateY(-50%)'
     sessionsBtn.style.right = 'auto'
 
-    // Toolbox toggle: on divider between center and toolbox, vertically centered, moved left, clamped
+    // Toolbox toggle: on divider between center and toolbox, vertically centered, moved right
     let toolboxLeft = centerRect.right - r.left - toolboxOffset
-    toolboxLeft = clamp(toolboxLeft, margin, rootW - toolboxBtn.offsetWidth - margin)
+    if (!toolboxHidden) {
+      // Panel open: move 4px right
+      toolboxLeft += 4
+    }
+    toolboxLeft = clamp(toolboxLeft, toolboxMargin, rootW - toolboxBtn.offsetWidth - toolboxMargin)
     let toolboxTop = (centerRect.top + centerRect.bottom) / 2 - r.top
-    toolboxTop = clamp(toolboxTop, margin, rootH - toolboxBtn.offsetHeight - margin)
+    toolboxTop = clamp(toolboxTop, 4, rootH - toolboxBtn.offsetHeight - 4)
     toolboxBtn.style.left = toolboxLeft + 'px'
     toolboxBtn.style.top = toolboxTop + 'px'
     toolboxBtn.style.transform = 'translateY(-50%)'

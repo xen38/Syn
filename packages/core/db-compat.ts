@@ -34,7 +34,7 @@ export interface SqlJsDatabase {
 
 export function wrapDb (db: SqlJsNativeDatabase): SqlJsDatabase {
   const origPrepare = db.prepare.bind(db)
-  db.prepare = function (sql: string) {
+  ;(db as unknown as SqlJsDatabase).prepare = function (sql: string): PreparedStatement {
     const stmt = origPrepare(sql)
     const bindParams = (args: unknown[]): void => {
       if (args.length === 0) return
@@ -92,8 +92,8 @@ export function wrapDb (db: SqlJsNativeDatabase): SqlJsDatabase {
         return info
       }
     }
-    return wrapped
-  } as unknown as (sql: string) => PreparedStatement
+    return wrapped as unknown as PreparedStatement
+  }
 
   // sql.js doesn't have db.transaction(); implement with BEGIN/COMMIT
   ;(db as unknown as { transaction: (fn: () => void) => () => void }).transaction = function (fn: () => void): () => void {

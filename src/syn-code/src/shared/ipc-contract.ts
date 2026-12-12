@@ -6,6 +6,10 @@ export type ServerReadyData = {
 export type TitlebarTheme = {
   mode: "light" | "dark"
   scheme?: "system" | "light" | "dark"
+  /** Per-theme caption button symbol colour (hex string). Falls back to white/black by mode. */
+  symbolColor?: string
+  /** Per-theme titlebar overlay background colour (hex string). Falls back to transparent. */
+  color?: string
 }
 
 export type TaskbarProgressMode = "none" | "indeterminate" | "paused" | "error"

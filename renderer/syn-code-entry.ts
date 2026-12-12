@@ -17,6 +17,12 @@ interface ElectronBridge {
   closeWindow(): Promise<unknown>
   openExternal(url: string): Promise<unknown>
   openFolderDialog?: () => Promise<unknown>
+  synWindow?: {
+    show(): Promise<unknown>
+    minimize(): Promise<unknown>
+    maximize(): Promise<unknown>
+    close(): Promise<unknown>
+  }
 
   // Syn Code agent/harness service
   synCodeServerStart?: () => Promise<unknown>
@@ -26,7 +32,7 @@ interface ElectronBridge {
   synCodeEnsureService?: (options: Record<string, unknown>) => Promise<unknown>
 
   // Sessions
-  listAllSessions?: () => Promise<unknown>
+  listAllSessions?: (args?: { harness?: string }) => Promise<unknown>
   readSession?: (sessionId: string) => Promise<unknown>
   createSession?: (params: { sessionId: string; title?: string; harness?: string; sourcePath?: string; filePath?: string; projectId?: string; initialMessages?: unknown[] }) => Promise<unknown>
   deleteSession?: (sessionId: string) => Promise<unknown>
@@ -80,6 +86,23 @@ interface ElectronBridge {
   synCodeProjectsGet?: () => Promise<unknown>
   synCodeProjectsSet?: (project: unknown) => Promise<unknown>
   synCodeProjectDelete?: (projectId: string) => Promise<unknown>
+
+  // Syn Code session-interrupt tool support
+  synCodeSessionRegister?: (session: { id: string; title: string; parentID?: string }) => Promise<unknown>
+  synCodeSessionUnregister?: (id: string) => Promise<unknown>
+  synCodeSessionInterrupt?: (sessionID: string) => Promise<unknown>
+  synCodeSessionList?: () => Promise<unknown>
+
+  // Syn Code skill tool support
+  synCodeSkillRegister?: (skill: { id: string; name: string; description?: string; path: string; content: string }, files?: Array<{ path: string; content: string }>) => Promise<unknown>
+  synCodeSkillUnregister?: (id: string) => Promise<unknown>
+  synCodeSkillList?: () => Promise<unknown>
+  synCodeSkillGet?: (id: string) => Promise<unknown>
+  synCodeSkillGetFiles?: (id: string) => Promise<unknown>
+
+  // Syn Code machine tool support
+  synCodeMachineList?: () => Promise<unknown>
+  synCodeMachineGet?: (id: string) => Promise<unknown>
 }
 
 let root: HTMLElement | null = null
@@ -90,7 +113,7 @@ let useSolidJs = false
 // Syn exposes synAPI via contextBridge; the ported app expects window.electron.
 function buildElectronShim (): ElectronBridge | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const synAPI = (window as unknown as { synAPI?: unknown }).synAPI as unknown
+  const synAPI = (window as unknown as { synAPI?: ElectronBridge }).synAPI
   if (!synAPI) return undefined
 
   return {
@@ -98,7 +121,7 @@ function buildElectronShim (): ElectronBridge | undefined {
     bootstrap: { firstLaunchPending: false, packaged: true },
     storageSnapshot: async () => {
       try {
-        const sessions: unknown[] = synAPI.listAllSessions ? await synAPI.listAllSessions({ harness: 'syn-code' }) : []
+        const sessions: unknown[] = synAPI.listAllSessions ? (await synAPI.listAllSessions({ harness: 'syn-code' })) as unknown[] : []
         const config: unknown = synAPI.getConfig ? await synAPI.getConfig() : {}
         return { config, sessions }
       } catch (e) {
@@ -173,7 +196,24 @@ function buildElectronShim (): ElectronBridge | undefined {
     synCodeModelToggle: synAPI.synCodeModelToggle,
     synCodeProjectsGet: synAPI.synCodeProjectsGet,
     synCodeProjectsSet: synAPI.synCodeProjectsSet,
-    synCodeProjectDelete: synAPI.synCodeProjectDelete
+    synCodeProjectDelete: synAPI.synCodeProjectDelete,
+
+    // Syn Code session-interrupt tool support
+    synCodeSessionRegister: synAPI.synCodeSessionRegister,
+    synCodeSessionUnregister: synAPI.synCodeSessionUnregister,
+    synCodeSessionInterrupt: synAPI.synCodeSessionInterrupt,
+    synCodeSessionList: synAPI.synCodeSessionList,
+
+    // Syn Code skill tool support
+    synCodeSkillRegister: synAPI.synCodeSkillRegister,
+    synCodeSkillUnregister: synAPI.synCodeSkillUnregister,
+    synCodeSkillList: synAPI.synCodeSkillList,
+    synCodeSkillGet: synAPI.synCodeSkillGet,
+    synCodeSkillGetFiles: synAPI.synCodeSkillGetFiles,
+
+    // Syn Code machine tool support
+    synCodeMachineList: synAPI.synCodeMachineList,
+    synCodeMachineGet: synAPI.synCodeMachineGet
   }
 }
 

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://opencode.ai/desktop-theme.json",
+  "name": "Gasoline Gateway",
+  "id": "gasoline",
+  "light": {
+    "palette": {
+      "neutral": "#D1D5DB",
+      "ink": "#06080D",
+      "primary": "#06B6D4",
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#D946EF",
+      "info": "#06B6D4",
+      "accent": "#D946EF",
+      "interactive": "#06B6D4"
+    }
+  },
+  "dark": {
+    "palette": {
+      "neutral": "#06080D",
+      "ink": "#F8FAFC",
+      "primary": "#06B6D4",
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "error": "#D946EF",
+      "info": "#06B6D4",
+      "accent": "#D946EF",
+      "interactive": "#06B6D4"
+    }
+  }
+}
